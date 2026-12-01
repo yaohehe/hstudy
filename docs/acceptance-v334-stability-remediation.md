@@ -12,7 +12,7 @@
 - 代码实现：B1–B4 完成；B5 的本地闸门、Pixel 5/API 30 云端复测和发布候选文档完成。
 - 本地验证：441/441 单元测试通过，Debug APK、AndroidTest APK、lintDebug 通过；Release R8/lintVitalRelease 与 mapping 产物验证见发布交接。测试层修正后再次全量单测通过。
 - 运行时验证：Firebase Test Lab `matrix-2hqdm59vwf7yv` Robo 1/1 通过（104 操作、4 Activity、43 屏幕）；`matrix-6qovt3lk0wu9a` instrumentation 222 通过、0 失败、1 个 release-only R8 smoke 按预期跳过。首轮 `matrix-3hf0idcki879a` 的 R8 debug 断言已修正，性能门限首轮失败在相同 app APK 上未复现。API 34 instrumentation 经四轮失败点收口后由 `matrix-1zc0nawz5ng4t` 转绿（230 项、228 通过、0 失败、2 预期跳过，`RunWithOrchestrator true`）。
-- 发布结论：**不得 commit/push/merge/tag/Release/deploy**。iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据仍缺失，工作流继续失败关闭。
+- 发布结论：整改批次已按用户授权提交为 `remediation/v334-stability` 上的 `78ae22b`（119 files, +5567/-489）；**push、PR、合并、tag、GitHub Release 与站点部署仍未授权**。iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据仍缺失，工作流继续失败关闭。
 
 ## 2. 整改内容
 
@@ -122,8 +122,9 @@ R-01–R-13 的逐项 RED/GREEN 与残余状态见 `.verify-v334/evidence-ledger
 
 ### Assessment
 
-**Ready to merge/publish：No。** 本地代码、静态验证、Pixel 5/API 30 与 Pixel 8/API 34 Test Lab 均已通过，
-但缺少 iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据。
+**Ready to merge/publish：No。** 整改代码已提交（`78ae22b`）且本地代码、静态验证、Pixel 5/API 30 与
+Pixel 8/API 34 Test Lab 均已通过，但缺少 iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据；
+push/PR/合并/发布均未获授权。
 
 ## 5. 环境阻塞与后续复测
 

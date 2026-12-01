@@ -1,6 +1,6 @@
 # HStudy v3.3.4 发布说明（候选，未发布）
 
-> 本版本是稳定性整改候选，尚未 commit、push、打 tag 或创建 GitHub Release。Pixel 5/API 30 Test Lab 已通过；API 34、iOS 原生运行时、minified 真机与最终签名证据完成前不得发布。
+> 本版本是稳定性整改候选，已按用户授权在 `remediation/v334-stability` 提交为 `78ae22b`，尚未 push、开 PR、合并、打 tag 或创建 GitHub Release。Pixel 5/API 30 与 Pixel 8/API 34 Test Lab 均已通过（API 34：`matrix-1zc0nawz5ng4t`，230 项、228 通过、0 失败、2 预期跳过，`RunWithOrchestrator true`）；iOS 原生运行时、minified 真机与最终签名证据完成前不得发布。
 
 ## 稳定性
 
