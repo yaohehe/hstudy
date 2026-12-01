@@ -44,7 +44,7 @@
 ## 验证与已知限制
 
 - 本地验证：441/441 单元测试、Debug APK、AndroidTest APK、lintDebug、lintVitalRelease、静态/i18n/版本闸门与 R8 配置自测通过；结果见 `docs/acceptance-v334-stability-remediation.md` 和 `.verify-v334/evidence-ledger.md`。
-- Firebase Test Lab Pixel 5/API 30/en-US：Robo 1/1 通过；instrumentation 222 通过、0 失败、1 个 release-only R8 smoke 预期跳过。API 34 `matrix-3b814nzitsxkn` 为 225 项、219 通过、4 失败、2 跳过；`matrix-9snkuevhm3kja` 为 218 通过、5 失败、2 跳过；`matrix-27rnrmvzvetpx` 为 220 通过、3 失败、2 跳过；`matrix-i40z1kekrleva` 为 221 通过、4 失败、2 跳过。cold-recreation 深链、暗色和 1.5x 字体测试曾在前期通过，warm-intent teardown 已解决；settings-fallback 版 `matrix-2bqexx7pjotom` 运行中。TalkBack、Scanner、API 31+ 权限和 minified 真机流程仍需补充矩阵。
+- Firebase Test Lab Pixel 5/API 30/en-US：Robo 1/1 通过；instrumentation 222 通过、0 失败、1 个 release-only R8 smoke 预期跳过。API 34 经七轮逐条收口：`matrix-3b814nzitsxkn` 219/4、`matrix-9snkuevhm3kja` 218/5、`matrix-27rnrmvzvetpx` 220/3、`matrix-i40z1kekrleva` 221/4、`matrix-2bqexx7pjotom` 221/4、`matrix-awpmjkhk5c6ma` 227/1（该轮 `RunWithOrchestrator false`，不作发布证据），最终 `matrix-1zc0nawz5ng4t` **230 项、228 通过、0 失败、2 预期跳过且 `RunWithOrchestrator true`**。失败根因分别为跨进程 Settings 观察、陈旧 `activity.intent` 断言、通知交接检查点竞态、600k PBKDF2 占用 DataStore actor、跨 Flow 立即断言；原始 JUnit XML 与 0 号/226 号用例 logcat 已归档在本地证据目录。TalkBack、Scanner、API 31+ 权限实机与 minified 真机流程仍需补充矩阵。
 - Windows 无法完成 macOS/Xcode/iOS 原生运行时验证；iOS 三目标编译、模拟器构建和 liveness smoke 由 macOS CI 执行。
 - 本地 Crashlytics mapping 上传受 `firebasecrashlyticssymbols.googleapis.com:443` 连接超时阻塞；本地 Release 验证排除该网络任务，CI 仍默认启用上传。
 - v3.3.4 Pixel 5/API 30 真实矩阵已完成；`docs/release/test-lab-evidence-v334.json` 仍需绑定最终 commit 与签名 APK SHA-256，发布工作流继续失败关闭。
