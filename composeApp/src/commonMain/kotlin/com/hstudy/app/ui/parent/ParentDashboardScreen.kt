@@ -34,6 +34,7 @@ import com.hstudy.app.ui.common.HStudyTopBar
 import com.hstudy.app.ui.common.ResponsiveContent
 import com.hstudy.app.ui.common.ResponsiveTwoColumn
 import com.hstudy.app.ui.common.bonusNoteDisplayText
+import com.hstudy.app.ui.common.chartSemantics
 import com.hstudy.app.ui.common.wishNoteDisplayText
 import com.hstudy.app.ui.theme.chartPalette
 import com.hstudy.app.ui.dt.SimpleDateFormat
@@ -232,7 +233,15 @@ fun ParentDashboardScreen(
                                         val dotColor = palette.dot
                                         val gridColor = palette.grid
                                         val pendingColor = palette.pending
-                                        Canvas(modifier = Modifier.fillMaxWidth().height(160.dp)) {
+                                        Canvas(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(160.dp)
+                                                .chartSemantics(
+                                                    "${strings.trendTitle}: ${strings.trendSettledLegend} ${dailyEarned.sum()}, " +
+                                                        "${strings.trendPendingLegend} ${dailyPending.sum()}"
+                                                )
+                                        ) {
                                             val chartW = size.width - 40f
                                             val chartH = size.height - 30f
                                             val startX = 20f

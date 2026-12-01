@@ -1,5 +1,17 @@
 # HStudy 版本更新记录
 
+## v3.3.4 (2026-11-29)
+**稳定性整改候选（P0/P1 缺陷、无障碍、备份迁移、生命周期、Crashlytics/Performance 与 R8）——未发布**
+
+> **发布状态**：整改候选中；代码、复测与发布准备完成后暂停，commit、push、PR、合并、tag、GitHub Release 与网站部署等待用户明确确认。
+> 规格见 `docs/superpowers/specs/2026-11-29-hstudy-v334-stability-remediation-design.md`，计划见 `docs/superpowers/plans/2026-11-29-hstudy-v334-stability-remediation.md`，验收见 `docs/acceptance-v334-stability-remediation.md`，发布说明见 `docs/release-v334.md`。
+
+- 目标：修复进程重建丢栈/丢拍照/丢文件、精确闹钟合规、周报 locale 周起点、备份导入导出、无障碍 Error、生命周期与列表稳定性。
+- 可观测性：Crashlytics/Performance 复用现有隐私开关，仅上报净化后的非致命异常和白名单 trace。
+- 发布加固：R8/mapping、Test Lab 证据清单、秘密扫描与 Release 回归。
+- 明确延后：NavigationBar/NavigationRail、孩子首页主线化、任务表单整合留到 v3.4.0。
+- versionCode 30304 / versionName 3.3.4（build.gradle.kts、Info.plist、pbxproj 四处版本戳同步）。
+
 ## v3.3.3 (2026-11-28)
 **动态加固发布批（37 项审计发现、真实 Room/DataStore/Compose 回归与 Pixel 5 性能门槛）——数据原子性、历史口径、通知导航、密码与备份同步全面强化**
 

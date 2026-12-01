@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ fun LearningTreeCanvas(
     val stage = LearningTree.getStage(level)
     // 阶段名走键控注册表（treeStageCopy）；getStageName 保持原样作为 canonical 出处（W8）
     val displayLanguage = LocalDisplayLanguage.current
+    val stageLabel = localizedTreeStageName(stage, displayLanguage)
 
     val trunkColor = Color(0xFF6D4C41)
     val leafColor = Color(0xFF4CAF50)
@@ -65,7 +67,9 @@ fun LearningTreeCanvas(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Canvas(
-            modifier = Modifier.size(120.dp)
+            modifier = Modifier
+                .size(120.dp)
+                .chartSemantics(stageLabel)
         ) {
             val w = size.width
             val h = size.height
@@ -141,10 +145,11 @@ fun LearningTreeCanvas(
             }
         }
         Text(
-            localizedTreeStageName(stage, displayLanguage),
+            stageLabel,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clearAndSetSemantics { }
         )
     }
 }

@@ -15,7 +15,6 @@ import com.hstudy.app.AppGraph
 import com.hstudy.app.data.backup.BackupHelper
 import com.hstudy.app.i18n.AppLanguage
 import com.hstudy.app.i18n.CanonicalParentSettingsText
-import com.hstudy.app.i18n.DisplayLanguage
 import com.hstudy.app.i18n.LocalDisplayLanguage
 import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.SyncDiagnosticAdapter
@@ -23,9 +22,14 @@ import com.hstudy.app.i18n.appLanguageFromStorage
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.platform.AnalyticsEvent
 import com.hstudy.app.platform.AnalyticsReporter
+import com.hstudy.app.platform.DiagnosticsReporter
 import com.hstudy.app.platform.Platform
+import com.hstudy.app.platform.ShareResult
+import com.hstudy.app.platform.platformAppVersion
 import com.hstudy.app.platform.restartApp
 import com.hstudy.app.ui.common.HStudyTopBar
+import com.hstudy.app.ui.common.minimumTouchTarget
+import com.hstudy.app.ui.common.ReminderPermissionCard
 import com.hstudy.app.ui.common.ResponsiveContent
 import com.hstudy.app.ui.sync.FamilySyncExportShareButton
 import kotlinx.coroutines.flow.first
@@ -52,28 +56,32 @@ fun ParentSettingsScreen(
     var childProgress by remember { mutableStateOf<com.hstudy.app.data.sync.ChildProgressSummary?>(null) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var isBackingUp by remember { mutableStateOf(false) }
+    var isImportingBackup by remember { mutableStateOf(false) }
+    var restoreCompleted by remember { mutableStateOf(false) }
+    var showPrivacySummary by remember { mutableStateOf(false) }
+    val appVersion = remember { platformAppVersion() }
 
     // 导入孩子进度报告：跨平台改用 Platform.fileSharer 文本选择器
     // （替代 ActivityResultContracts.OpenDocument + context/uri 版本）
     val importProgress: () -> Unit = {
-        Platform.fileSharer.pickTextFile { text ->
-            if (text != null) {
-                scope.launch {
-                    isTransferring = true
-                    val result = com.hstudy.app.data.sync.FamilySyncHelper.importProgressReport(text)
-                    if (result.isSuccess) {
-                        childProgress = result.getOrNull()
-                        snackbarHostState.showSnackbar(strings.progressImportedMessage)
-                    } else {
-                        snackbarHostState.showSnackbar(
-                            strings.childProgressImportFailedMessage(
-                                result.exceptionOrNull()?.message?.let { SyncDiagnosticAdapter.localize(it, displayLanguage) }
-                            )
-                        )
-                    }
-                    isTransferring = false
-                }
+        scope.launch {
+            val requestId = Platform.fileSharer.pickTextFile()
+            if (requestId.isEmpty()) return@launch
+            val text = Platform.fileSharer.observePickedText(requestId).first() ?: return@launch
+            isTransferring = true
+            val result = com.hstudy.app.data.sync.FamilySyncHelper.importProgressReport(text)
+            if (result.isSuccess) {
+                childProgress = result.getOrNull()
+                snackbarHostState.showSnackbar(strings.progressImportedMessage)
+            } else {
+                result.exceptionOrNull()?.let { DiagnosticsReporter.recordNonFatal("sync", it) }
+                snackbarHostState.showSnackbar(
+                    strings.childProgressImportFailedMessage(
+                        result.exceptionOrNull()?.message?.let { SyncDiagnosticAdapter.localize(it, displayLanguage) }
+                    )
+                )
             }
+            isTransferring = false
         }
     }
 
@@ -152,6 +160,8 @@ fun ParentSettingsScreen(
                         }
                     }
 
+                    ReminderPermissionCard()
+
                     // ===== 数据备份与恢复 =====
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -170,6 +180,7 @@ fun ParentSettingsScreen(
                                                 snackbarHostState.showSnackbar(strings.backupSuccessMessage)
                                             },
                                             onFailure = {
+                                                DiagnosticsReporter.recordNonFatal("backup", it)
                                                 snackbarHostState.showSnackbar(
                                                     strings.backupFailureMessage(
                                                         it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
@@ -186,6 +197,59 @@ fun ParentSettingsScreen(
                                     Text(strings.restoreButton)
                                 }
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            BackupHelper.shareBackup().fold(
+                                                onSuccess = { result ->
+                                                    val message = when (result) {
+                                                        ShareResult.Presented -> strings.sharePresentedMessage
+                                                        ShareResult.Completed -> strings.shareCompletedMessage
+                                                        ShareResult.Cancelled -> strings.shareCancelledMessage
+                                                        is ShareResult.Failed -> strings.shareFailedMessage(result.message)
+                                                    }
+                                                    snackbarHostState.showSnackbar(message)
+                                                },
+                                                onFailure = {
+                                                    DiagnosticsReporter.recordNonFatal("restore", it)
+                                                    snackbarHostState.showSnackbar(
+                                                        strings.backupFailureMessage(
+                                                            it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
+                                                        )
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    },
+                                    enabled = !isBackingUp && BackupHelper.hasBackup(),
+                                ) {
+                                    Text(strings.exportBackupButton)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            isImportingBackup = true
+                                            val result = BackupHelper.importBackup()
+                                            isImportingBackup = false
+                                            result.fold(
+                                                onSuccess = { showRestoreConfirm = true },
+                                                onFailure = {
+                                                    DiagnosticsReporter.recordNonFatal("restore", it)
+                                                    snackbarHostState.showSnackbar(
+                                                        strings.restoreFailureMessage(
+                                                            it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
+                                                        )
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    },
+                                    enabled = !isImportingBackup,
+                                ) {
+                                    Text(if (isImportingBackup) strings.processingLabel else strings.importBackupButton)
+                                }
+                            }
                         }
                     }
                     if (showRestoreConfirm) {
@@ -200,15 +264,11 @@ fun ParentSettingsScreen(
                                         val result = BackupHelper.restore()
                                         result.fold(
                                             onSuccess = {
-                                                // 与原 v2.88 一致：先提示，再延时让 Snackbar 显示，然后重启进程
-                                                snackbarHostState.showSnackbar(strings.restoreSuccessMessage)
-                                                kotlinx.coroutines.delay(1200)
-                                                if (!restartApp()) {
-                                                    // iOS 系统不允许应用自重启，回退为提示用户手动重启
-                                                    snackbarHostState.showSnackbar(strings.restartAppNote)
-                                                }
+                                                restoreCompleted = true
+                                                restartApp()
                                             },
                                             onFailure = {
+                                                DiagnosticsReporter.recordNonFatal("backup", it)
                                                 snackbarHostState.showSnackbar(
                                                     strings.restoreFailureMessage(
                                                         it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
@@ -220,6 +280,14 @@ fun ParentSettingsScreen(
                                 }) { Text(strings.restoreConfirmButton) }
                             },
                             dismissButton = { TextButton(onClick = { showRestoreConfirm = false }) { Text(common.cancelButton) } }
+                        )
+                    }
+                    if (restoreCompleted) {
+                        AlertDialog(
+                            onDismissRequest = {},
+                            title = { Text(strings.restoreSuccessMessage) },
+                            text = { Text(strings.restartAppNote) },
+                            confirmButton = {},
                         )
                     }
 
@@ -369,6 +437,7 @@ fun ParentSettingsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(
                                     selected = currentLanguage == AppLanguage.SYSTEM,
+                                    modifier = Modifier.minimumTouchTarget(),
                                     onClick = {
                                         scope.launch { app.userPreferences.setAppLanguage(AppLanguage.SYSTEM) }
                                     },
@@ -376,6 +445,7 @@ fun ParentSettingsScreen(
                                 )
                                 FilterChip(
                                     selected = currentLanguage == AppLanguage.ZH,
+                                    modifier = Modifier.minimumTouchTarget(),
                                     onClick = {
                                         scope.launch { app.userPreferences.setAppLanguage(AppLanguage.ZH) }
                                     },
@@ -383,22 +453,12 @@ fun ParentSettingsScreen(
                                 )
                                 FilterChip(
                                     selected = currentLanguage == AppLanguage.EN,
+                                    modifier = Modifier.minimumTouchTarget(),
                                     onClick = {
                                         scope.launch { app.userPreferences.setAppLanguage(AppLanguage.EN) }
                                     },
                                     label = { Text(strings.languageEn) }
                                 )
-                            }
-                            // partialTranslationNote 只在英文态出现（spec §7「英文态在该页附一行说明」）。
-                            // 这句话的作用对象是英文读者：他在这里看到界面仍是中文，需要知道「还没适配」
-                            // 而不是「功能坏了」。中文态显示同一句是不通的，Task 11 完成后更是假话，
-                            // 所以不要把它「简化」回无条件渲染。
-                            // 生效语言从根读（LocalDisplayLanguage），不在本页重算
-                            // appLanguageFromStorage(...).resolveWith(systemLanguageTag())：
-                            // 那等于第二份解析实现，会和 App.kt 漂移。
-                            if (displayLanguage == DisplayLanguage.EN) {
-                                Text(strings.partialTranslationNote,
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -424,9 +484,36 @@ fun ParentSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(strings.versionTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                strings.versionValue(appVersion.name, appVersion.code),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedButton(onClick = { showPrivacySummary = true }) {
+                                Text(strings.privacySummaryTitle)
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showPrivacySummary) {
+        AlertDialog(
+            onDismissRequest = { showPrivacySummary = false },
+            title = { Text(strings.privacySummaryTitle) },
+            text = { Text(strings.privacySummaryBody) },
+            confirmButton = {
+                Button(onClick = { showPrivacySummary = false }) {
+                    Text(strings.privacyDialogButton)
+                }
+            },
+        )
     }
 
     if (showPasswordDialog) {

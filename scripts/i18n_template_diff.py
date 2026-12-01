@@ -545,10 +545,10 @@ DISCLOSED_RESIDUALS = [
     # 页面侧只有一条 `⟨$⟩分`（:275 `${cp.totalFocusMinutes}分`，单位来自 CommonStrings.minuteLabel），
     # 与上面 Task 7b 例外②同形，因此由那条登记复用；`取消`（:192 / :431）复用上面审查第 8 条那条。
     # 其余 62 条 strict 层逐字节相同、0 条 missing。
-    # 下面五条是**只有表侧**的：语言分区那 6 个字段是 Task 5 为该功能**新写**的文案
+    # 下面四条是**只有表侧**的：语言分区那 6 个字段是 Task 5 为该功能**新写**的文案
     # （`git show 767711d` 的 ParentSettingsScreen 里根本没有语言分区，所以页面侧没有原文可比），
     # 由 Task 11 首次把这张表带进本命令时才暴露。`languageEn` = "English" 不含汉字、不入集合，
-    # 所以新写的是 6 个字段里的这 5 条。理由同时写在 SettingsStrings.kt 类注释"新写而非搬来的五条"。
+    # 所以新写的是 6 个字段里的这 4 条。理由同时写在 SettingsStrings.kt 类注释"语言区新写而非搬来的四条"。
     {"page": None, "table": "🌐 语言",
      "reason": "Task 5 新写文案（迁移前该页没有语言分区，无页面原文可比）：SettingsStringsZh.languageTitle"},
     {"page": None, "table": "跟随系统",
@@ -558,8 +558,24 @@ DISCLOSED_RESIDUALS = [
                "SettingsStringsZh.languageZh"},
     {"page": None, "table": "选择界面显示语言，立即生效。",
      "reason": "Task 5 新写文案（同上）：SettingsStringsZh.languageNote"},
-    {"page": None, "table": "部分页面仍在适配英文，会暂时保持中文显示。",
-     "reason": "Task 5 新写文案（同上，且只在英文态渲染，spec §7）：SettingsStringsZh.partialTranslationNote"},
+    {"page": None, "table": "版本信息",
+     "table_field": "SettingsStrings.versionTitle",
+     "reason": "v3.3.4 新增版本信息展示"},
+    {"page": None, "table": "隐私与数据说明",
+     "table_field": "SettingsStrings.privacySummaryTitle",
+     "reason": "v3.3.4 新增本地隐私说明入口"},
+    {"page": None, "table": "学习记录、备份和同步文件默认仅保存在本机。开启“分享使用数据”后，才会向 Firebase 上报崩溃诊断、性能和使用统计；不会主动发送任务名称、错题正文、照片或家长密码。通知与闹钟权限可随时在系统设置中撤销。",
+     "table_field": "SettingsStrings.privacySummaryBody",
+     "reason": "v3.3.4 隐私说明覆盖诊断、性能和系统权限"},
+    {"page": None, "table": "知道了",
+     "table_field": "SettingsStrings.privacyDialogButton",
+     "reason": "v3.3.4 隐私说明对话框确认按钮"},
+    {"page": None, "table": "导出备份文件",
+     "table_field": "SettingsStrings.exportBackupButton",
+     "reason": "v3.3.4 备份导出入口，页面经 strings 字段渲染"},
+    {"page": None, "table": "从文件导入备份",
+     "table_field": "SettingsStrings.importBackupButton",
+     "reason": "v3.3.4 备份导入入口，页面经 strings 字段渲染"},
     # ---- v3.2.0 Analytics 开关（只有表侧：新写文案，迁移前该页没有此分区）----
     {"page": None, "table": "📊 分享使用数据",
      "reason": "v3.2.0 新写文案（spec §5 开关标题）：SettingsStringsZh.analyticsTitle"},

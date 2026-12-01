@@ -3,7 +3,9 @@ package com.hstudy.app.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /** 轻量跨平台导航器：替代 androidx.navigation（Android-only），保持 route 字符串语义 */
 class AppNavigator(startRoute: String) {
@@ -41,5 +43,15 @@ class AppNavigator(startRoute: String) {
 
 val LocalNavigator = compositionLocalOf<AppNavigator> { error("No AppNavigator provided") }
 
+internal object AppNavigatorSaver : Saver<AppNavigator, List<String>> {
+    override fun SaverScope.save(value: AppNavigator): List<String> = value.backStack.toList()
+
+    override fun restore(value: List<String>): AppNavigator? {
+        if (value.isEmpty()) return null
+        return AppNavigator(value.first()).apply { value.drop(1).forEach(::navigate) }
+    }
+}
+
 @Composable
-fun rememberAppNavigator(startRoute: String): AppNavigator = remember { AppNavigator(startRoute) }
+fun rememberAppNavigator(startRoute: String): AppNavigator =
+    rememberSaveable(startRoute, saver = AppNavigatorSaver) { AppNavigator(startRoute) }

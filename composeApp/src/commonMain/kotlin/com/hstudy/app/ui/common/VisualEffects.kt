@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.hstudy.app.ui.theme.LocalReduceMotion
+import com.hstudy.app.ui.theme.ambientAnimationProgress
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -25,15 +27,17 @@ fun Modifier.bouncyClickable(
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val reduceMotion = LocalReduceMotion.current
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
+        targetValue = if (isPressed && !reduceMotion) pressedScale else 1f,
+        animationSpec = if (reduceMotion) snap() else spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
         ),
         label = "pressScale"
     )
     return this
+        .minimumTouchTarget()
         .scale(scale)
         .clickable(
             interactionSource = interactionSource,
@@ -56,16 +60,21 @@ fun AmbientBackground(
         Color(0x18FFD54F),  // 金黄
     )
 ) {
-    // 用一个长时间循环的进度值驱动所有漂浮物
-    val transition = rememberInfiniteTransition(label = "ambient")
-    val t by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12000, easing = LinearEasing)
-        ),
-        label = "ambientT"
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val t = if (reduceMotion) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "ambient")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing)
+            ),
+            label = "ambientT"
+        )
+        ambientAnimationProgress(reduceMotion, animated)
+    }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width

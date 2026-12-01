@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hstudy.app.time.AppClock
+import com.hstudy.app.time.SystemAppClock
+import com.hstudy.app.ui.common.collectAsStateWithAppLifecycle
 import com.hstudy.app.AppGraph
 import com.hstudy.app.i18n.CanonicalChildHomeText
 import com.hstudy.app.i18n.LocalDisplayLanguage
@@ -28,17 +31,21 @@ import com.hstudy.app.i18n.SyncDiagnosticAdapter
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.platform.AnalyticsEvent
 import com.hstudy.app.platform.AnalyticsReporter
+import com.hstudy.app.platform.DiagnosticsReporter
 import com.hstudy.app.platform.Platform
 import com.hstudy.app.ui.common.*
 import com.hstudy.app.ui.navigation.Screen
 import com.hstudy.app.ui.sync.FamilySyncExportShareButton
+import com.hstudy.app.ui.time.rememberAppDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
 fun ChildHomeScreen(
     onNavigate: (String) -> Unit,
     onSwitchRole: () -> Unit,
-    windowSizeClass: WindowSizeClass
+    windowSizeClass: WindowSizeClass,
+    clock: AppClock = SystemAppClock,
 ) {
     val app = AppGraph
     val strings = LocalStrings.current.childHome
@@ -46,6 +53,10 @@ fun ChildHomeScreen(
     val displayLanguage = LocalDisplayLanguage.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val homeTrace = remember { DiagnosticsReporter.startTrace("child_home") }
+    DisposableEffect(homeTrace) {
+        onDispose { homeTrace?.stop() }
+    }
     var isSyncing by remember { mutableStateOf(false) }
     // D-09（指令 §4.3）：三处系统奖励（连续打卡里程碑/每周挑战/学习表现优秀）共用一把
     // in-flight 互斥。领取时序统一为"先原子置 claimed（UserPreferences CAS）、再入账"，
@@ -54,62 +65,66 @@ fun ChildHomeScreen(
 
     // 接收家长设置：跨平台改用 Platform.fileSharer 文本选择器（替代 OpenDocument ActivityResult）
     val importControlLauncher: () -> Unit = {
-        Platform.fileSharer.pickTextFile { text ->
-            if (text != null) {
-                scope.launch {
-                    isSyncing = true
-                    val result = com.hstudy.app.data.sync.FamilySyncHelper.importControlConfig(text)
-                    if (result.isSuccess) {
-                        AnalyticsReporter.log(AnalyticsEvent.SyncConfigImported)
-                        snackbarHostState.showSnackbar("✅ ${SyncDiagnosticAdapter.localize(result.getOrNull() ?: "", displayLanguage)}")
-                    } else {
-                        snackbarHostState.showSnackbar(
-                            strings.importFailedMessage(
-                                result.exceptionOrNull()?.message?.let { SyncDiagnosticAdapter.localize(it, displayLanguage) }
-                            )
-                        )
-                    }
-                    isSyncing = false
-                }
+        scope.launch {
+            val requestId = Platform.fileSharer.pickTextFile()
+            if (requestId.isEmpty()) return@launch
+            val text = Platform.fileSharer.observePickedText(requestId).first() ?: return@launch
+            isSyncing = true
+            val result = com.hstudy.app.data.sync.FamilySyncHelper.importControlConfig(text)
+            if (result.isSuccess) {
+                AnalyticsReporter.log(AnalyticsEvent.SyncConfigImported)
+                snackbarHostState.showSnackbar("✅ ${SyncDiagnosticAdapter.localize(result.getOrNull() ?: "", displayLanguage)}")
+            } else {
+                snackbarHostState.showSnackbar(
+                    strings.importFailedMessage(
+                        result.exceptionOrNull()?.message?.let { SyncDiagnosticAdapter.localize(it, displayLanguage) }
+                    )
+                )
             }
+            isSyncing = false
         }
     }
-    val totalPoints by app.pointRepository.getTotalPoints().collectAsState(initial = 0)
-    val tasks by app.taskRepository.getAllActiveTasks().collectAsState(initial = emptyList())
+    val totalPoints by app.pointRepository.getTotalPoints().collectAsStateWithAppLifecycle(initialValue = 0)
+    val tasks by app.taskRepository.getAllActiveTasks().collectAsStateWithAppLifecycle(initialValue = emptyList())
     // 积分申请状态（孩子查看自己的审核进度）
-    val pendingApprovalCount by app.pointRepository.getPendingApprovalCount().collectAsState(initial = 0)
+    val pendingApprovalCount by app.pointRepository.getPendingApprovalCount().collectAsStateWithAppLifecycle(initialValue = 0)
     // 待审批积分：仅展示，不参与余额，审批通过后才计入
-    val pendingApprovalPoints by app.pointRepository.getPendingApprovalPoints().collectAsState(initial = 0)
-    val allApprovals by app.pointRepository.getAllApprovals().collectAsState(initial = emptyList())
+    val pendingApprovalPoints by app.pointRepository.getPendingApprovalPoints().collectAsStateWithAppLifecycle(initialValue = 0)
+    val allApprovals by app.pointRepository.getAllApprovals().collectAsStateWithAppLifecycle(initialValue = emptyList())
     val recentApproved = allApprovals.filter { it.status == com.hstudy.app.data.local.entity.ApprovalStatus.APPROVED }.take(3)
     val recentRejected = allApprovals.filter { it.status == com.hstudy.app.data.local.entity.ApprovalStatus.REJECTED }.take(2)
     // 我的目标：心愿存钱罐 + 奖励商店
-    val wishGoals by app.wishGoalRepository.getActiveGoals().collectAsState(initial = emptyList())
-    val rewards by app.rewardRepository.getAllActiveRewards().collectAsState(initial = emptyList())
+    val wishGoals by app.wishGoalRepository.getActiveGoals().collectAsStateWithAppLifecycle(initialValue = emptyList())
+    val rewards by app.rewardRepository.getAllActiveRewards().collectAsStateWithAppLifecycle(initialValue = emptyList())
     // 今日待复习错题（艾宾浩斯间隔复习）
-    val allMistakes by app.mistakeRepository.getAllMistakes().collectAsState(initial = emptyList())
+    val allMistakes by app.mistakeRepository.getAllMistakes().collectAsStateWithAppLifecycle(initialValue = emptyList())
     val dueMistakes = remember(allMistakes) { allMistakes.filter { com.hstudy.app.ui.mistake.SpacedRepetition.isDueForReview(it) } }
-    val today = com.hstudy.app.data.repository.PointRepository.getTodayString()
-    val completedIds by app.pointRepository.getCompletedTaskIdsForDate(today).collectAsState(initial = emptyList())
+    val today = rememberAppDate(clock)
+    val completedIdsFlow = remember(today) { app.pointRepository.getCompletedTaskIdsForDate(today) }
+    val completedIds by completedIdsFlow.collectAsStateWithAppLifecycle(initialValue = emptyList())
     // 家长今日布置的任务
-    val assignments by app.assignmentRepository.getTodayAssignments().collectAsState(initial = emptyList())
+    val assignmentsFlow = remember(today) { app.assignmentRepository.getTodayAssignments() }
+    val assignments by assignmentsFlow.collectAsStateWithAppLifecycle(initialValue = emptyList())
 
     // 每日学习表现评分所需：今日专注时长 + 今日复习次数
-    val todayFocusMinutes by app.focusRepository.getTotalFocusMinutesForDate(today).collectAsState(initial = 0)
+    val todayFocusFlow = remember(today) { app.focusRepository.getTotalFocusMinutesForDate(today) }
+    val todayFocusMinutes by todayFocusFlow.collectAsStateWithAppLifecycle(initialValue = 0)
     val todayStartMillis = remember(today) {
-        com.hstudy.app.ui.dt.Calendar.getInstance().apply {
-            set(com.hstudy.app.ui.dt.Calendar.HOUR_OF_DAY, 0); set(com.hstudy.app.ui.dt.Calendar.MINUTE, 0)
-            set(com.hstudy.app.ui.dt.Calendar.SECOND, 0); set(com.hstudy.app.ui.dt.Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        com.hstudy.app.ui.dt.parseDateMillisOrNull(today)
+            ?: com.hstudy.app.ui.dt.Calendar.getInstance().apply {
+                set(com.hstudy.app.ui.dt.Calendar.HOUR_OF_DAY, 0); set(com.hstudy.app.ui.dt.Calendar.MINUTE, 0)
+                set(com.hstudy.app.ui.dt.Calendar.SECOND, 0); set(com.hstudy.app.ui.dt.Calendar.MILLISECOND, 0)
+            }.timeInMillis
     }
-    val todayReviewCount by app.mistakeRepository.getReviewCountSince(todayStartMillis).collectAsState(initial = 0)
+    val todayReviewFlow = remember(todayStartMillis) { app.mistakeRepository.getReviewCountSince(todayStartMillis) }
+    val todayReviewCount by todayReviewFlow.collectAsStateWithAppLifecycle(initialValue = 0)
 
     // 连续打卡天数
     var streak by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { streak = app.pointRepository.getCurrentStreak() }
+    LaunchedEffect(today) { streak = app.pointRepository.getCurrentStreak() }
 
     // 每日必须任务未完成自动扣分（每天只触发一次）
-    LaunchedEffect(Unit) {
+    LaunchedEffect(today) {
         val penalty = com.hstudy.app.data.repository.MandatoryPenaltyHelper.processPenalties(app)
         if (penalty > 0) {
             snackbarHostState.showSnackbar(strings.mandatoryPenaltyMessage(penalty))
@@ -118,19 +133,19 @@ fun ChildHomeScreen(
 
     // 连续打卡里程碑奖励（天数 -> 奖励积分，约为同期打卡收入的10%额外奖励）
     val streakMilestones = remember { listOf(3 to 5, 7 to 15, 14 to 25, 21 to 40, 30 to 60) }
-    val claimedMilestones by app.userPreferences.claimedStreakMilestones.collectAsState(initial = emptySet())
+    val claimedMilestones by app.userPreferences.claimedStreakMilestones.collectAsStateWithAppLifecycle(initialValue = emptySet())
     // 当前可领取的里程碑（已达到天数且未领取）
     val claimableMilestone = streakMilestones.firstOrNull { (days, _) -> streak >= days && days !in claimedMilestones }
 
     // 每周挑战：本周打卡5天可领+5积分（每周只能领一次）
     var weekCheckinDays by remember { mutableIntStateOf(0) }
     var weekStartStr by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(today) {
         val (days, weekStr) = app.pointRepository.getThisWeekCheckinInfo()
         weekCheckinDays = days
         weekStartStr = weekStr
     }
-    val claimedChallengeWeek by app.userPreferences.weeklyChallengeClaimedWeek.collectAsState(initial = null)
+    val claimedChallengeWeek by app.userPreferences.weeklyChallengeClaimedWeek.collectAsStateWithAppLifecycle(initialValue = null)
     val weeklyChallengeDone = weekCheckinDays >= 5
     val weeklyChallengeClaimable = weeklyChallengeDone && claimedChallengeWeek != weekStartStr
     val weeklyChallengeClaimed = claimedChallengeWeek == weekStartStr
@@ -394,7 +409,7 @@ fun ChildHomeScreen(
                 val learningScore = remember(todayCompleted, todayTotal, todayFocusMinutes, todayReviewCount, displayLanguage) {
                     com.hstudy.app.ui.common.LearningScoreCalculator.calculate(checkinRate, todayFocusMinutes, todayReviewCount, displayLanguage)
                 }
-                val excellentBonusDate by app.userPreferences.dailyExcellentBonusDate.collectAsState(initial = "")
+                val excellentBonusDate by app.userPreferences.dailyExcellentBonusDate.collectAsStateWithAppLifecycle(initialValue = "")
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,

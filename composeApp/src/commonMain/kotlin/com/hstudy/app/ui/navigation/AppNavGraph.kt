@@ -3,8 +3,10 @@ package com.hstudy.app.ui.navigation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -252,6 +254,7 @@ private fun RoleSelectDestination(
 
     // 家长密码验证对话框
     if (showPasswordGate) {
+        val verifying = app.userPreferences.isVerifyingParentPassword
         AlertDialog(
             onDismissRequest = { showPasswordGate = false },
             title = { Text(gate.passwordGateTitle) },
@@ -272,16 +275,31 @@ private fun RoleSelectDestination(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    scope.launch {
-                        if (app.userPreferences.verifyParentPassword(pwdInput)) {
-                            showPasswordGate = false
-                            onEnterParent()
-                        } else {
-                            pwdError = gate.passwordGateWrongPasswordError
+                // 600k 次 PBKDF2 在低端机上是数秒级：禁用「确定」并显示进行态，
+                // 否则用户看不到反馈只会重复点击，把更多轮哈希塞进同一条 actor 队列。
+                Button(
+                    enabled = !verifying,
+                    onClick = {
+                        scope.launch {
+                            if (app.userPreferences.verifyParentPassword(pwdInput)) {
+                                showPasswordGate = false
+                                onEnterParent()
+                            } else {
+                                pwdError = gate.passwordGateWrongPasswordError
+                            }
                         }
                     }
-                }) { Text(strings.settings.passwordOkButton) }
+                ) {
+                    if (verifying) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text(strings.settings.passwordOkButton)
+                    }
+                }
             },
             dismissButton = { TextButton(onClick = { showPasswordGate = false }) { Text(strings.common.cancelButton) } }
         )

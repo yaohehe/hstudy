@@ -11,20 +11,19 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 
-/**
- * 透明辅助 Activity：申请相机权限 → MediaStore.ACTION_IMAGE_CAPTURE，
- * 照片输出到 getExternalFilesDir(Pictures)（与迁移前存储目录一致，不会被缓存清理），
- * 以 FileProvider URI 交给相机应用，回调返回绝对路径；取消/失败回调 null。
- */
+/** 透明辅助 Activity：权限、拍照与结果均绑定持久化请求 ID。 */
 class CameraCaptureActivity : Activity() {
-
+    private lateinit var store: AndroidFileRequestStore
+    private var requestId: String? = null
     private var photoFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        photoFile = savedInstanceState?.getString(STATE_PHOTO_PATH)?.let { File(it) }
-        if (savedInstanceState != null && callback == null) {
-            // 进程被回收后回调已丢失，直接结束
+        store = AndroidFileRequestStore.get(this)
+        requestId = savedInstanceState?.getString(STATE_REQUEST_ID)
+            ?: intent.getStringExtra(EXTRA_REQUEST_ID)
+        photoFile = savedInstanceState?.getString(STATE_PHOTO_PATH)?.let(::File)
+        if (requestId == null) {
             finish()
             return
         }
@@ -48,11 +47,8 @@ class CameraCaptureActivity : Activity() {
     }
 
     private fun launchCamera() {
+        val id = requestId ?: return
         try {
-            // 照片是错题/完成证明的凭证，必须落在不会被系统清理的目录：
-            // 与迁移前 app 端 copyUriToAppStorage/saveUriToAppStorage 一致，
-            // 用 getExternalFilesDir(Pictures)（老数据里存的就是这个目录下的绝对路径），
-            // 外部存储不可用时回落 filesDir。
             val dir = (getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir).apply { mkdirs() }
             val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
             photoFile = file
@@ -63,8 +59,8 @@ class CameraCaptureActivity : Activity() {
                 clipData = ClipData.newRawUri("photo", uri)
             }
             startActivityForResult(intent, REQ_CAMERA)
-        } catch (e: Exception) {
-            deliver(null)
+        } catch (error: Exception) {
+            store.fail(id, error.message ?: error.javaClass.simpleName)
             finish()
         }
     }
@@ -84,28 +80,21 @@ class CameraCaptureActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(STATE_REQUEST_ID, requestId)
         outState.putString(STATE_PHOTO_PATH, photoFile?.absolutePath)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        callback?.let {
-            callback = null
-            it(null)
-        }
-    }
-
     private fun deliver(value: String?) {
-        val cb = callback
-        callback = null
-        cb?.invoke(value)
+        val id = requestId ?: return
+        store.complete(id, value)
+        requestId = null
     }
 
     companion object {
-        /** 由 AndroidCameraLauncher.takePhoto 设置，一次性消费 */
-        var callback: ((String?) -> Unit)? = null
+        const val EXTRA_REQUEST_ID = "extra_file_request_id"
         private const val REQ_PERMISSION = 4201
         private const val REQ_CAMERA = 4202
+        private const val STATE_REQUEST_ID = "request_id"
         private const val STATE_PHOTO_PATH = "photo_path"
     }
 }

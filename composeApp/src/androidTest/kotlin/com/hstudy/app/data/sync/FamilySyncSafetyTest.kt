@@ -31,6 +31,8 @@ import com.hstudy.app.testutil.testDatabase
 import com.hstudy.app.time.FixedAppClock
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
@@ -579,7 +581,8 @@ class FamilySyncSafetyTest {
             onResult: (ShareResult) -> Unit,
         ): ShareResult = ShareResult.Failed("injected share failure")
 
-        override fun pickTextFile(onResult: (String?) -> Unit) = Unit
+        override fun pickTextFile(): String = ""
+        override fun observePickedText(requestId: String): Flow<String?> = emptyFlow()
     }
 
     private companion object {

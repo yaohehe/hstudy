@@ -40,8 +40,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -56,7 +55,8 @@ class AndroidBackAndDeepLinkTest {
 
     @get:Rule
     val rules: RuleChain = RuleChain
-        .outerRule(NotificationPermissionRule())
+        .outerRule(AuthorizationFixtureRule())
+        .around(NotificationPermissionRule())
         .around(composeRule)
 
     private var previousLanguage: String? = null
@@ -64,39 +64,53 @@ class AndroidBackAndDeepLinkTest {
     private var previousPassword: UserPreferences.ParentPasswordRawSnapshot? = null
     private var createdTaskId: Long? = null
 
-    @Before
-    fun setUpAuthorizationFixture() = runBlocking {
-        AppGraph.init()
-        Platform.consumePendingRoute()
-        previousLanguage = AppGraph.userPreferences.appLanguage.first()
-        previousRole = AppGraph.userPreferences.currentRole.first()
-        previousPassword = AppGraph.userPreferences.snapshotParentPasswordRawForTest()
-        AppGraph.userPreferences.setAppLanguage(AppLanguage.ZH)
-        AppGraph.userPreferences.setParentPassword("task13-parent-password")
-        AppGraph.userPreferences.clearRole()
-    }
-
     @After
-    fun restoreAuthorizationFixture() = runBlocking {
+    fun cleanUpTaskAndActivity() = runBlocking {
         Platform.consumePendingRoute()
         createdTaskId?.let { AppGraph.taskRepository.deleteTask(it) }
         createdTaskId = null
-        previousLanguage?.let { AppGraph.userPreferences.setAppLanguage(appLanguageFromStorage(it)) }
-        if (previousRole == null) AppGraph.userPreferences.clearRole() else AppGraph.userPreferences.setRole(previousRole!!)
-        val passwordSnapshot = previousPassword
-        if (passwordSnapshot == null) {
-            AppGraph.userPreferences.clearParentPassword()
-        } else {
-            AppGraph.userPreferences.restoreParentPasswordRawForTest(passwordSnapshot)
+        runCatching { composeRule.waitForIdle() }
+        val activity = runCatching { composeRule.activity }.getOrNull()
+        if (activity != null && !activity.isDestroyed) {
+            if (!activity.isFinishing) composeRule.runOnIdle { activity.finish() }
+            // Destroy can lag on a slow CPU; ActivityScenarioRule.after waits for it too.
+            runCatching { composeRule.waitUntil(timeoutMillis = 15_000) { activity.isDestroyed } }
         }
-        finishMainActivityBeforeRuleTeardown()
     }
 
-    private fun finishMainActivityBeforeRuleTeardown() {
-        val activity = runCatching { composeRule.activity }.getOrNull() ?: return
-        if (activity.isDestroyed) return
-        composeRule.runOnIdle { activity.finishAndRemoveTask() }
-        composeRule.waitUntil(timeoutMillis = 5_000) { activity.isDestroyed }
+    private inner class AuthorizationFixtureRule : TestRule {
+        override fun apply(base: Statement, description: Description): Statement = object : Statement() {
+            override fun evaluate() {
+                runBlocking {
+                    AppGraph.init()
+                    Platform.consumePendingRoute()
+                    previousLanguage = AppGraph.userPreferences.appLanguage.first()
+                    previousRole = AppGraph.userPreferences.currentRole.first()
+                    previousPassword = AppGraph.userPreferences.snapshotParentPasswordRawForTest()
+                    AppGraph.userPreferences.setAppLanguage(AppLanguage.ZH)
+                    AppGraph.userPreferences.setParentPassword("task13-parent-password")
+                    AppGraph.userPreferences.clearRole()
+                }
+                try {
+                    base.evaluate()
+                } finally {
+                    runBlocking {
+                        previousLanguage?.let { AppGraph.userPreferences.setAppLanguage(appLanguageFromStorage(it)) }
+                        if (previousRole == null) {
+                            AppGraph.userPreferences.clearRole()
+                        } else {
+                            AppGraph.userPreferences.setRole(previousRole!!)
+                        }
+                        val passwordSnapshot = previousPassword
+                        if (passwordSnapshot == null) {
+                            AppGraph.userPreferences.clearParentPassword()
+                        } else {
+                            AppGraph.userPreferences.restoreParentPasswordRawForTest(passwordSnapshot)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test
@@ -136,6 +150,7 @@ class AndroidBackAndDeepLinkTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText(TaskListStringsZh.checkInTitle).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(TaskListStringsZh.checkInTitle).assertIsDisplayed()
 
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -143,8 +158,54 @@ class AndroidBackAndDeepLinkTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText(AppStringsZh.childHome.ctaTodayMustDoTitle).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText(AppStringsZh.childHome.ctaTodayMustDoTitle).assertIsDisplayed()
         assertFalse(composeRule.activity.isFinishing)
+    }
+
+    @Test
+    fun activityRecreationKeepsCurrentRouteAndBackStack() {
+        runBlocking {
+            createdTaskId = AppGraph.taskRepository.addTask(
+                TaskEntity(title = "Task 13 recreate navigation", category = TaskCategory.BASIC, points = 1)
+            )
+        }
+        awaitRoleSelection()
+        composeRule.onNodeWithText(RoleStringsZh.childEntry).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(AppStringsZh.childHome.ctaTodayMustDoTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(AppStringsZh.childHome.ctaTodayMustDoTitle).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(TaskListStringsZh.checkInTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        val taskTitle = "Task 13 recreate navigation"
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runCatching {
+                composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(taskTitle))
+            }.isSuccess
+        }
+        composeRule.onAllNodesWithText("📝")[0].performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(TaskListStringsZh.proofButton).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(TaskListStringsZh.proofButton).performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(AppStringsZh.childProofCapture.title).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(AppStringsZh.childProofCapture.title).assertIsDisplayed()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(TaskListStringsZh.checkInTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(AppStringsZh.childHome.ctaTodayMustDoTitle).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test
@@ -153,7 +214,10 @@ class AndroidBackAndDeepLinkTest {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
 
-        composeRule.runOnIdle { assertTrue(composeRule.activity.isFinishing) }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            val activity = runCatching { composeRule.activity }.getOrNull()
+            activity == null || activity.isFinishing
+        }
     }
 
     @Test
@@ -188,20 +252,14 @@ class AndroidBackAndDeepLinkTest {
 
         awaitRoleSelection()
         composeRule.onNodeWithText(RoleStringsZh.parentEntry).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(ParentGateStringsZh.passwordGateTitle).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitGateNode(ParentGateStringsZh.passwordGateTitle, "cold-recreation parent gate opens")
         composeRule.runOnIdle { assertEquals(NotificationRoutes.WEEKLY_REPORT, Platform.pendingRoute) }
         val passwordField = composeRule.onNode(hasSetTextAction())
         passwordField.performTextReplacement("task13-parent-password")
         composeRule.onNodeWithText(SettingsStringsZh.passwordOkButton).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(ParentGateStringsZh.passwordGateTitle)
-                .fetchSemanticsNodes().isEmpty()
-        }
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText(AppStringsZh.weeklyTracker.titleParent).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitGateNode(ParentGateStringsZh.passwordGateTitle, "cold-recreation parent authorization", absent = true)
+        awaitRouteConsumed("cold-recreation parent authorization")
+        awaitWeeklyReport("cold-recreation parent authorization")
 
         composeRule.onNodeWithText(AppStringsZh.weeklyTracker.titleParent).assertIsDisplayed()
         composeRule.runOnIdle { assertNull(Platform.pendingRoute) }
@@ -209,6 +267,7 @@ class AndroidBackAndDeepLinkTest {
 
     @Test
     fun warmMainActivityIntentUpdatesRouteBeforeAuthorization() {
+        awaitRoleSelection()
         val intent = Intent(composeRule.activity, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(NotificationRoutes.EXTRA_ROUTE, NotificationRoutes.SCHEDULE)
@@ -222,33 +281,28 @@ class AndroidBackAndDeepLinkTest {
 
     @Test
     fun parentDeepLinkWaitsForPasswordThenNavigatesAndConsumesRoute() {
+        awaitRoleSelection()
         val intent = Intent(composeRule.activity, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(NotificationRoutes.EXTRA_ROUTE, NotificationRoutes.WEEKLY_REPORT)
         }
         deliverWarmIntent(intent)
         composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(NotificationRoutes.WEEKLY_REPORT, Platform.pendingRoute) }
         awaitRoleSelection()
         composeRule.onNodeWithText(RoleStringsZh.parentEntry).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(ParentGateStringsZh.passwordGateTitle).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitGateNode(ParentGateStringsZh.passwordGateTitle, "warm parent gate opens")
         composeRule.onNode(hasSetTextAction()).performTextInput("wrong-password")
         composeRule.onNodeWithText(SettingsStringsZh.passwordOkButton).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(ParentGateStringsZh.passwordGateWrongPasswordError).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitGateNode(ParentGateStringsZh.passwordGateWrongPasswordError, "warm wrong password rejected")
         composeRule.runOnIdle { assertEquals(NotificationRoutes.WEEKLY_REPORT, Platform.pendingRoute) }
 
         val passwordField = composeRule.onNode(hasSetTextAction())
         passwordField.performTextReplacement("task13-parent-password")
         composeRule.onNodeWithText(SettingsStringsZh.passwordOkButton).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(ParentGateStringsZh.passwordGateTitle).fetchSemanticsNodes().isEmpty()
-        }
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText(AppStringsZh.weeklyTracker.titleParent).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitGateNode(ParentGateStringsZh.passwordGateTitle, "warm parent authorization", absent = true)
+        awaitRouteConsumed("warm parent authorization")
+        awaitWeeklyReport("warm parent authorization")
 
         composeRule.onNodeWithText(AppStringsZh.weeklyTracker.titleParent).assertIsDisplayed()
         composeRule.runOnIdle { assertNull(Platform.pendingRoute) }
@@ -256,6 +310,7 @@ class AndroidBackAndDeepLinkTest {
 
     @Test
     fun multipleNotificationClicksBeforeAuthorizationUseTheLatestRoute() {
+        awaitRoleSelection()
         val firstIntent = Intent(composeRule.activity, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(NotificationRoutes.EXTRA_ROUTE, NotificationRoutes.SCHEDULE)
@@ -274,14 +329,12 @@ class AndroidBackAndDeepLinkTest {
 
         awaitRoleSelection()
         composeRule.onNodeWithText(RoleStringsZh.parentEntry).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText(ParentGateStringsZh.passwordGateTitle).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitGateNode(ParentGateStringsZh.passwordGateTitle, "two warm offers parent gate opens")
         composeRule.onNode(hasSetTextAction()).performTextInput("task13-parent-password")
         composeRule.onNodeWithText(SettingsStringsZh.passwordOkButton).performClick()
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText(AppStringsZh.weeklyTracker.titleParent).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitGateNode(ParentGateStringsZh.passwordGateTitle, "two warm offers parent authorization", absent = true)
+        awaitRouteConsumed("two warm offers after parent authorization")
+        awaitWeeklyReport("two warm offers after parent authorization")
 
         composeRule.onNodeWithText(AppStringsZh.weeklyTracker.titleParent).assertIsDisplayed()
         composeRule.runOnIdle { assertNull(Platform.pendingRoute) }
@@ -289,18 +342,68 @@ class AndroidBackAndDeepLinkTest {
 
     private fun awaitRoleSelection() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(RoleStringsZh.childEntry).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithText(RoleStringsZh.parentEntry).fetchSemanticsNodes().isNotEmpty()
+            hasNode(RoleStringsZh.childEntry) && hasNode(RoleStringsZh.parentEntry)
         }
     }
 
-    private fun deliverWarmIntent(intent: Intent) {
+    private fun hasNode(text: String): Boolean =
+        composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    /** Screen identity plus the pending offer: enough to tell which stage of the hand-off stopped. */
+    private fun deepLinkSnapshot(): String = runCatching {
+        buildString {
+            append("pendingRoute=").append(Platform.pendingRoute)
+            append(", roleSelect=").append(hasNode(RoleStringsZh.childEntry))
+            append(", passwordGate=").append(hasNode(ParentGateStringsZh.passwordGateTitle))
+            append(", wrongPasswordError=").append(hasNode(ParentGateStringsZh.passwordGateWrongPasswordError))
+            append(", childHome=").append(hasNode(AppStringsZh.childHome.ctaTodayMustDoTitle))
+            append(", weeklyReport=").append(hasNode(AppStringsZh.weeklyTracker.titleParent))
+        }
+    }.getOrElse { "pendingRoute=${Platform.pendingRoute}, semantics unreadable ($it)" }
+
+    /**
+     * The parent gate hashes the password with 600k PBKDF2 iterations inside the DataStore actor, so
+     * on a slow CPU the dialog can stay open for seconds after OK is pressed. Fixed short waits turn
+     * that into a false navigation failure; poll to a bound and report the observed state instead.
+     */
+    private fun awaitGateNode(text: String, stage: String, absent: Boolean = false) {
+        val satisfied = runCatching {
+            composeRule.waitUntil(timeoutMillis = 30_000) { hasNode(text) != absent }
+        }.isSuccess
+        if (!satisfied) {
+            val expected = if (absent) "disappeared" else "appeared"
+            fail("[$stage] $expected never happened for \"$text\": ${deepLinkSnapshot()}")
+        }
+    }
+
+    private fun awaitRouteConsumed(stage: String) {
+        val consumed = runCatching {
+            composeRule.waitUntil(timeoutMillis = 10_000) { Platform.pendingRoute == null }
+        }.isSuccess
+        if (!consumed) fail("[$stage] the deep link was never consumed: ${deepLinkSnapshot()}")
+    }
+
+    private fun awaitWeeklyReport(stage: String) {
+        val reached = runCatching {
+            composeRule.waitUntil(timeoutMillis = 30_000) { hasNode(AppStringsZh.weeklyTracker.titleParent) }
+        }.isSuccess
+        if (!reached) fail("[$stage] parent_weekly_report was never rendered: ${deepLinkSnapshot()}")
+    }
+
+    /**
+     * `MutableStateFlow.value=` resumes a `Dispatchers.Main.immediate` collector synchronously, so the
+     * App hand-off already runs while `onNewIntent` is still on the stack. The offer is therefore only
+     * retained when the current route has no role; a role-matched route consumes it inside this call.
+     */
+    private fun deliverWarmIntent(intent: Intent, retained: Boolean = true) {
+        val expectedRoute = checkNotNull(intent.getStringExtra(NotificationRoutes.EXTRA_ROUTE))
         composeRule.runOnIdle {
             val activity = composeRule.activity
             val scenarioIntent = activity.intent
             MainActivity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
                 .apply { isAccessible = true }
                 .invoke(activity, intent)
+            assertEquals(if (retained) expectedRoute else null, Platform.pendingRoute)
             activity.setIntent(scenarioIntent)
         }
     }
@@ -316,15 +419,11 @@ class AndroidBackAndDeepLinkTest {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(NotificationRoutes.EXTRA_ROUTE, NotificationRoutes.WEEKLY_REPORT)
         }
-        deliverWarmIntent(intent)
+        deliverWarmIntent(intent, retained = false)
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(AppStringsZh.childHome.ctaTodayMustDoTitle).assertIsDisplayed()
-        assertTrue(
-            composeRule.onAllNodesWithText(AppStringsZh.weeklyTracker.titleParent)
-                .fetchSemanticsNodes().isEmpty()
-        )
-        composeRule.runOnIdle { assertNull(Platform.pendingRoute) }
+        assertFalse(hasNode(AppStringsZh.weeklyTracker.titleParent))
     }
 }
 

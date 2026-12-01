@@ -13,8 +13,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <!-- 提醒：Android 13+ 发送本地通知需要此权限 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- 提醒：设置精确闹钟（到点准时提醒孩子） -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- 提醒：Android 12+ 精确闹钟由用户在系统设置中按需授权 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- 提醒：设备开机重启后重新注册闹钟 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -30,6 +29,9 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.HStudy">
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_performance_collection_enabled" android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -78,6 +80,10 @@
         <!-- 家长每周学习周报接收器 -->
         <receiver
             android:name=".platform.WeeklyReportReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".platform.PomodoroAlarmReceiver"
             android:exported="false" />
 
         <!-- 开机重启后重新注册所有提醒闹钟 -->

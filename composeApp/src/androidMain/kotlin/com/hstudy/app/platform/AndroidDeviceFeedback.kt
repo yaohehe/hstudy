@@ -1,8 +1,11 @@
 package com.hstudy.app.platform
 
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -75,8 +78,43 @@ class AndroidDeviceFeedback(private val context: Context) : DeviceFeedback {
         } catch (_: Exception) { /* 忽略 */ }
     }
 
+    override fun scheduleCompletionAlert(atMillis: Long, title: String, body: String) {
+        runCatching {
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, PomodoroAlarmReceiver::class.java)
+                .putExtra(PomodoroAlarmReceiver.EXTRA_TITLE, title)
+                .putExtra(PomodoroAlarmReceiver.EXTRA_BODY, body)
+            val pending = PendingIntent.getBroadcast(
+                context,
+                COMPLETION_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+            } else {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+            }
+        }
+    }
+
+    override fun cancelCompletionAlert() {
+        runCatching {
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pending = PendingIntent.getBroadcast(
+                context,
+                COMPLETION_REQUEST_CODE,
+                Intent(context, PomodoroAlarmReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )
+            if (pending != null) manager.cancel(pending)
+            pending?.cancel()
+        }
+    }
+
     companion object {
         private const val FOCUS_CHANNEL_ID = "pomodoro_timer"
         private const val FOCUS_NOTIF_ID = 2001
+        private const val COMPLETION_REQUEST_CODE = 2003
     }
 }

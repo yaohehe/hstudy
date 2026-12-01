@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hstudy.app.AppGraph
 import com.hstudy.app.data.focus.PomodoroFocusSettlement
+import com.hstudy.app.data.focus.PomodoroReminderScheduler
 import com.hstudy.app.data.focus.PomodoroSessionPhase
 import com.hstudy.app.data.focus.PomodoroSessionState
 import com.hstudy.app.data.focus.PomodoroSettlementResult
@@ -33,6 +34,8 @@ import com.hstudy.app.platform.KeepScreenOn
 import com.hstudy.app.platform.Platform
 import com.hstudy.app.platform.feedback
 import com.hstudy.app.ui.dt.nowMillis
+import com.hstudy.app.ui.theme.LocalReduceMotion
+import com.hstudy.app.ui.theme.breathingDisplayScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -70,6 +73,7 @@ fun PomodoroTimer(
     val strings = LocalStrings.current.pomodoro
     val currentStrings by rememberUpdatedState(strings)
     val scope = rememberCoroutineScope()
+    val reminderScheduler = remember { PomodoroReminderScheduler(Platform.feedback) }
 
     // ===== 权威状态源：持久化会话（跨导航/跨进程从这里恢复）=====
     val session by app.userPreferences.pomodoroSession.collectAsState(initial = null)
@@ -102,11 +106,12 @@ fun PomodoroTimer(
     val totalBreathCycles = 3
     var breathCycle by remember { mutableIntStateOf(0) }
     var breathIn by remember { mutableStateOf(true) } // true=吸气 false=呼气
-    val breathScale by animateFloatAsState(
+    val animatedBreathScale by animateFloatAsState(
         targetValue = if (breathIn) 1f else 0.55f,
         animationSpec = tween(durationMillis = 4000, easing = FastOutSlowInEasing),
         label = "breathScale"
     )
+    val breathScale = breathingDisplayScale(LocalReduceMotion.current, animatedBreathScale)
 
     // 呼吸引导流程：吸气4秒→呼气4秒为一个循环，完成后自动**写入持久化专注会话**起锚。
     // key 带上 session：计时中（含"跳过呼吸"按钮刚写完会话）本效果重启后条件不成立，
@@ -137,8 +142,9 @@ fun PomodoroTimer(
     LaunchedEffect(session) {
         val s = session
         if (s == null) {
-            // 非计时状态时取消通知
+            // 非计时状态时取消通知与一次性到期提醒
             Platform.feedback.cancelRunningNotification()
+            reminderScheduler.sync(null, nowMillis(), "", "")
             return@LaunchedEffect
         }
         totalSeconds = s.plannedMinutes * 60
@@ -146,8 +152,11 @@ fun PomodoroTimer(
         if (s.isPaused) {
             // 暂停 = 冻结：deriveRemainingMs 在暂停期间对任意 now 恒定，无需挂循环计时
             Platform.feedback.cancelRunningNotification()
+            reminderScheduler.sync(s, nowMillis(), "", "")
             return@LaunchedEffect
         }
+        val alertTitle = if (s.phase == PomodoroSessionPhase.BREAK) currentStrings.phaseBreak else currentStrings.phaseFocus
+        reminderScheduler.sync(s, nowMillis(), alertTitle, currentStrings.cheerProudest)
         var notifCounter = 0
         while (true) {
             val remaining = (s.deriveRemainingMs(nowMillis()) / 1000L).toInt()
@@ -168,6 +177,7 @@ fun PomodoroTimer(
         }
         // 时间到
         Platform.feedback.cancelRunningNotification()
+        reminderScheduler.sync(null, nowMillis(), "", "")
         if (s.phase == PomodoroSessionPhase.FOCUS) {
             completedPomodoros++
             // 结算走与启动补结算**同一条**共用路径：先 CAS 认领（今日番茄数/宠物心情随认领
@@ -248,7 +258,18 @@ fun PomodoroTimer(
             else
                 MaterialTheme.colorScheme.primary
 
-            Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            val phaseLabel = if (isBreak) strings.phaseBreak else if (state == PomodoroState.IDLE) strings.phaseStartReady
+                else if (state == PomodoroState.READY_NEXT) strings.phaseBreakOver else strings.phaseFocus
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+                    .chartProgressSemantics(
+                        progress = progress,
+                        description = "$phaseLabel: ${strings.remainTime(remainingSeconds / 60, remainingSeconds % 60)}",
+                        state = phaseLabel,
+                    )
+            ) {
                 val strokeWidth = 12.dp.toPx()
                 val radius = (size.minDimension - strokeWidth) / 2
                 val topLeft = Offset(

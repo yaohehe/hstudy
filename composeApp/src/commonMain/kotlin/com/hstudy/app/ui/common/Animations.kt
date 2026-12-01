@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hstudy.app.i18n.LocalStrings
+import com.hstudy.app.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -46,7 +47,7 @@ fun ConfettiOverlay(
         Color(0xFF2979FF), Color(0xFFD500F9), Color(0xFFFF1744)
     )
 ) {
-    if (!trigger) return
+    if (!trigger || LocalReduceMotion.current) return
 
     var particles by remember { mutableStateOf(emptyList<Confetti>()) }
     val animProgress = remember { Animatable(0f) }
@@ -97,11 +98,13 @@ fun AnimatedPointsDisplay(
     targetPoints: Int,
     modifier: Modifier = Modifier
 ) {
-    val animatedPoints by animateIntAsState(
+    val reduceMotion = LocalReduceMotion.current
+    val animatedValue by animateIntAsState(
         targetValue = targetPoints,
         animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
         label = "pointsAnim"
     )
+    val animatedPoints = if (reduceMotion) targetPoints else animatedValue
 
     Text(
         text = "⭐ $animatedPoints",
@@ -123,16 +126,21 @@ fun StreakBadge(
 
     val strings = LocalStrings.current
 
-    val infiniteTransition = rememberInfiniteTransition(label = "fire")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "fireScale"
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val scale = if (reduceMotion) {
+        1f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "fire")
+        infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.15f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "fireScale"
+        ).value
+    }
 
     val flameEmoji = when {
         streakDays >= 30 -> "🔥🔥🔥"
@@ -175,16 +183,21 @@ fun CelebrationPopup(
     }
 
     if (visible) {
-        val transition = rememberInfiniteTransition(label = "celebrate")
-        val rotation by transition.animateFloat(
-            initialValue = -5f,
-            targetValue = 5f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(300),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "rotate"
-        )
+        val reduceMotion = LocalReduceMotion.current
+        val rotation = if (reduceMotion) {
+            0f
+        } else {
+            val transition = rememberInfiniteTransition(label = "celebrate")
+            transition.animateFloat(
+                initialValue = -5f,
+                targetValue = 5f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(300),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "rotate"
+            ).value
+        }
 
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -215,16 +228,19 @@ fun PointsFlyUp(
 ) {
     if (!show) return
 
-    val offsetY by animateFloatAsState(
+    val reduceMotion = LocalReduceMotion.current
+    val animatedOffset by animateFloatAsState(
         targetValue = -120f,
         animationSpec = tween(800, easing = FastOutSlowInEasing),
         label = "flyUp"
     )
-    val alpha by animateFloatAsState(
+    val animatedAlpha by animateFloatAsState(
         targetValue = 0f,
         animationSpec = tween(800),
         label = "flyAlpha"
     )
+    val offsetY = if (reduceMotion) 0f else animatedOffset
+    val alpha = if (reduceMotion) 1f else animatedAlpha
 
     Text(
         text = "+$points ⭐",

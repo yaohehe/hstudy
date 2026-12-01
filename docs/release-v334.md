@@ -1,0 +1,54 @@
+# HStudy v3.3.4 发布说明（候选，未发布）
+
+> 本版本是稳定性整改候选，尚未 commit、push、打 tag 或创建 GitHub Release。Pixel 5/API 30 Test Lab 已通过；API 34、iOS 原生运行时、minified 真机与最终签名证据完成前不得发布。
+
+## 稳定性
+
+- 导航返回栈使用 `rememberSaveable`，支持 Android Activity 重建恢复。
+- 相机与文件选择器改为持久化请求 ID，结果跨 Activity/进程恢复且只消费一次。
+- 移除 `USE_EXACT_ALARM`，保留 `SCHEDULE_EXACT_ALARM`；设置页可检查通知/精确闹钟权限并跳转系统设置，未授权时提醒降级。
+- 周报周起点固定为星期一，修复 Locale.CHINA 下的周起点漂移。
+- 番茄钟增加一次性完成提醒；暂停、停止、替换和完成时取消提醒。
+- 孩子首页改为生命周期感知收集、日期键化 Flow/副作用与稳定列表 key，修复跨午夜不刷新和错题预测日期偏移。
+
+## 备份与迁移
+
+- 设置页提供备份文件导出、文件导入和明确的分享结果状态。
+- iOS/手动恢复成功后显示不可关闭的完成遮罩，避免在旧数据库句柄上继续操作。
+- 迁移前安全备份先执行 WAL checkpoint；checkpoint 失败时跳过复制，避免生成不一致快照。
+
+## 无障碍与界面
+
+- 修复标题字阶倒挂，增加 AA 对比度 warning token。
+- 自定义点击区与任务/语言筛选 chip 满足 48dp 最小触控尺寸。
+- 角色选择装饰星星改为 Canvas，避免作为低对比度文本被扫描；装饰书本不进入无障碍树。
+- 番茄钟圆环暴露进度、阶段和剩余时间语义；趋势图与学习树提供本地化摘要。
+- 支持 Android/iOS 系统“减弱动态效果”，关闭无限漂浮、呼吸缩放、庆祝旋转与撒花。
+- 设置页删除过时翻译提示，显示实际版本号并提供本地隐私说明。
+
+## 可观测性与隐私
+
+- Crashlytics、Performance 与 Analytics 共用“分享使用数据”开关。
+- Android manifest 与 iOS 启动阶段默认关闭 Firebase 采集，偏好读取后再启用。
+- 非致命异常只保留白名单标签和 `com.hstudy.app` 堆栈；消息、cause、路径、URI 与外部堆栈全部移除。
+- Performance trace 仅允许 `app_start`、`child_home`、`task_list`、`backup_restore`。
+
+## 发布加固
+
+- Release 启用 R8 与资源压缩，保留 Room、序列化、备份信封和 Firebase 所需规则。
+- 新增 `-PtestLabRelease`，用于构建 minified app 与匹配的 release instrumentation；该开关仅在无发布密钥时使用 debug 签名供 Test Lab 安装，正常发布签名不受影响。
+- Crashlytics 插件上传 mapping；发布工作流校验 mapping 产物并记录 SHA-256。
+- Test Lab 证据必须匹配发布 commit、APK SHA-256、Pixel 5/API 30/en-US 和 Pixel 8/API 34/en-US 两组成功结果；发布工作流同时要求 `TEST_LAB_EVIDENCE_URL` 与 `TEST_LAB_API34_EVIDENCE_URL`。
+- 发布前扫描全部 Git blob（含不可达历史对象）中的常见令牌与私钥，输出仅包含模式、路径和对象 SHA。
+
+## 验证与已知限制
+
+- 本地验证：441/441 单元测试、Debug APK、AndroidTest APK、lintDebug、lintVitalRelease、静态/i18n/版本闸门与 R8 配置自测通过；结果见 `docs/acceptance-v334-stability-remediation.md` 和 `.verify-v334/evidence-ledger.md`。
+- Firebase Test Lab Pixel 5/API 30/en-US：Robo 1/1 通过；instrumentation 222 通过、0 失败、1 个 release-only R8 smoke 预期跳过。API 34 `matrix-3b814nzitsxkn` 为 225 项、219 通过、4 失败、2 跳过；`matrix-9snkuevhm3kja` 为 218 通过、5 失败、2 跳过；`matrix-27rnrmvzvetpx` 为 220 通过、3 失败、2 跳过；`matrix-i40z1kekrleva` 为 221 通过、4 失败、2 跳过。cold-recreation 深链、暗色和 1.5x 字体测试曾在前期通过，warm-intent teardown 已解决；settings-fallback 版 `matrix-2bqexx7pjotom` 运行中。TalkBack、Scanner、API 31+ 权限和 minified 真机流程仍需补充矩阵。
+- Windows 无法完成 macOS/Xcode/iOS 原生运行时验证；iOS 三目标编译、模拟器构建和 liveness smoke 由 macOS CI 执行。
+- 本地 Crashlytics mapping 上传受 `firebasecrashlyticssymbols.googleapis.com:443` 连接超时阻塞；本地 Release 验证排除该网络任务，CI 仍默认启用上传。
+- v3.3.4 Pixel 5/API 30 真实矩阵已完成；`docs/release/test-lab-evidence-v334.json` 仍需绑定最终 commit 与签名 APK SHA-256，发布工作流继续失败关闭。
+
+## 延后到 v3.4.0
+
+NavigationBar/NavigationRail、孩子首页“今日 + 单一主操作”、任务表单整合与更大范围信息架构调整不在本版本范围内。

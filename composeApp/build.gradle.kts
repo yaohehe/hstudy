@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.googleServices)
+    alias(libs.plugins.firebaseCrashlytics)
 }
 
 kotlin {
@@ -66,6 +67,9 @@ kotlin {
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.coil.network.okhttp)
             implementation(libs.firebase.analytics)
+            implementation(platform(libs.firebase.bom.get()))
+            implementation(libs.firebase.crashlytics)
+            implementation(libs.firebase.perf)
             // play-services-basement 传递引入 fragment 1.1.0，触发 lintVitalRelease 的
             // InvalidFragmentVersionForActivityResult（要求 >=1.3.0）；显式钉到稳定版
             implementation("androidx.fragment:fragment:1.8.5")
@@ -93,13 +97,19 @@ kotlin {
 android {
     namespace = "com.hstudy.app"
     compileSdk = 34
+    val testLabRelease = providers.gradleProperty("testLabRelease").isPresent
+    testBuildType = if (testLabRelease) "release" else "debug"
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId = "com.hstudy.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30303
-        versionName = "3.3.3"
+        versionCode = 30304
+        versionName = "3.3.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // 发布签名：keystore 与口令只经环境变量注入（CI secrets / 本地导出），绝不入库。
@@ -122,9 +132,14 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (testLabRelease) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
         debug {
             // setProperty 是项目级属性，release 变体同样生效；跟随 versionName 避免版本漂移
@@ -142,6 +157,7 @@ android {
 }
 
 dependencies {
+    add("androidTestUtil", "androidx.test:orchestrator:1.4.1")
     add("debugImplementation", libs.compose.ui.test.manifest.android)
     add("kspAndroid", libs.room.compiler)
     add("kspIosX64", libs.room.compiler)

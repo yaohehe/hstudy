@@ -3,6 +3,7 @@
 package com.hstudy.app.platform
 
 import com.hstudy.app.iosbridge.HStudyFillNotificationContent
+import com.hstudy.app.ui.dt.nowMillis
 import platform.AudioToolbox.AudioServicesPlayAlertSound
 import platform.AudioToolbox.AudioServicesPlaySystemSound
 import platform.darwin.dispatch_async
@@ -15,6 +16,7 @@ import platform.UserNotifications.UNAuthorizationOptionSound
 import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
+import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
 import kotlin.random.Random
 
@@ -88,6 +90,24 @@ class IosDeviceFeedback : DeviceFeedback {
         center?.removePendingNotificationRequestsWithIdentifiers(listOf(RUNNING_ID))
     }
 
+    override fun scheduleCompletionAlert(atMillis: Long, title: String, body: String) {
+        val notificationCenter = center ?: return
+        runCatching {
+            val content = UNMutableNotificationContent()
+            HStudyFillNotificationContent(content, title, body, UNNotificationSound.defaultSound)
+            val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(
+                ((atMillis - nowMillis()) / 1000.0).coerceAtLeast(0.1),
+                false,
+            )
+            val request = UNNotificationRequest.requestWithIdentifier(COMPLETION_ID, content, trigger)
+            notificationCenter.addNotificationRequest(request) { _ -> }
+        }
+    }
+
+    override fun cancelCompletionAlert() {
+        center?.removePendingNotificationRequestsWithIdentifiers(listOf(COMPLETION_ID))
+    }
+
     /** trigger 为 null 的本地通知会立即投递；同 identifier 覆盖上一条，用于刷新进度 */
     private fun postNotification(identifier: String, title: String, body: String, withSound: Boolean) {
         val notificationCenter = center ?: return
@@ -109,6 +129,7 @@ class IosDeviceFeedback : DeviceFeedback {
 
     private companion object {
         const val RUNNING_ID = "hstudy.pomodoro.running"
+        const val COMPLETION_ID = "hstudy.pomodoro.completion"
         const val ALERT_ID_PREFIX = "hstudy.pomodoro.alert."
 
         /** AudioToolbox: kSystemSoundID_Vibrate */

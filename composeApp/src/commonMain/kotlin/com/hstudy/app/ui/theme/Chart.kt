@@ -24,13 +24,20 @@ data class ChartPalette(
 )
 
 @Composable
+fun warningEmphasis(): Color =
+    if (0.2126f * MaterialTheme.colorScheme.surface.red +
+        0.7152f * MaterialTheme.colorScheme.surface.green +
+        0.0722f * MaterialTheme.colorScheme.surface.blue > 0.5f
+    ) M3WarningEmphasis else M3DarkWarningEmphasis
+
+@Composable
 fun chartPalette(): ChartPalette {
     val scheme = MaterialTheme.colorScheme
     return ChartPalette(
         line = scheme.primary,
         dot = scheme.tertiary,
         grid = scheme.outlineVariant,
-        pending = scheme.outline,
+        pending = warningEmphasis(),
         series = listOf(scheme.primary, scheme.tertiary, scheme.secondary),
     )
 }

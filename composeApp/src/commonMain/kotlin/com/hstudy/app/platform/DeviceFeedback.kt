@@ -30,6 +30,12 @@ interface DeviceFeedback {
 
     /** 取消常驻通知 */
     fun cancelRunningNotification()
+
+    /** 安排一次性计时结束提醒；平台不支持时为空操作。 */
+    fun scheduleCompletionAlert(atMillis: Long, title: String, body: String) {}
+
+    /** 取消一次性计时结束提醒。 */
+    fun cancelCompletionAlert() {}
 }
 
 /** 未安装平台实现时的兜底：全部空操作，保证共享层调用不崩 */

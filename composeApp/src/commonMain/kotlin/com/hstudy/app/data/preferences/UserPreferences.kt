@@ -1,5 +1,8 @@
 package com.hstudy.app.data.preferences
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -14,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okio.Path.Companion.toPath
 import kotlin.random.Random
@@ -232,37 +236,57 @@ class UserPreferences(private val dataStore: DataStore<Preferences> = dataStoreI
     }
 
     /**
-     * 校验与旧明文迁移共用一次 DataStore.edit：读值、校验和替换明文都在同一事务内完成。
+     * 校验在飞期间为 true：家长密码门据此禁用「确定」并显示进行态。
+     * 600k 次 PBKDF2 在低端机上是数秒级，没有可见反馈时用户会重复点击。
+     */
+    var isVerifyingParentPassword by mutableStateOf(false)
+        private set
+
+    private val parentPasswordVerifyMutex = Mutex()
+
+    /**
+     * 先读快照、在 DataStore actor 之外完成 PBKDF2，只在旧明文需要升级时再开一次事务写回。
+     * 旧写法把校验塞进 `edit {}`，actor 会被整段哈希占住，同一偏好文件上的其他读写全部排队。
      * parent_password_format 是唯一格式判据；缺省按 LEGACY，未知标记 fail-closed。
-     * PBKDF2 在 Default 线程执行，避免阻塞调用方 Main 线程或 DataStore actor。
-     * 错误密码不写任何值；成功后编码值与 ENCODED_V1 标记一起原子提交。
+     * 错误密码不写任何值；已有 ENCODED_V1 的成功校验不产生任何写入。
+     * 并发调用第二个及以后直接返回 false（不排队重算，也不放行）。
      */
     suspend fun verifyParentPassword(input: String): Boolean {
-        var verified = false
-        dataStore.edit { prefs ->
+        if (!parentPasswordVerifyMutex.tryLock()) return false
+        return try {
+            isVerifyingParentPassword = true
+            val prefs = dataStore.data.first()
             val stored = prefs[PARENT_PASSWORD]
-            if (stored.isNullOrEmpty()) return@edit
+            val storedFormat = prefs[PARENT_PASSWORD_FORMAT]
+            if (stored.isNullOrEmpty()) return false
 
-            when (prefs[PARENT_PASSWORD_FORMAT]) {
-                PARENT_PASSWORD_FORMAT_ENCODED_V1 -> {
-                    verified = withContext(Dispatchers.Default) {
-                        ParentPasswordHasher.verify(input, stored)
-                    }
-                }
-                PARENT_PASSWORD_FORMAT_LEGACY, null -> {
-                    if (stored == input) {
-                        val encoded = withContext(Dispatchers.Default) {
-                            ParentPasswordHasher.hash(input)
-                        }
-                        prefs[PARENT_PASSWORD] = encoded
-                        prefs[PARENT_PASSWORD_FORMAT] = PARENT_PASSWORD_FORMAT_ENCODED_V1
-                        verified = true
-                    }
-                }
-                else -> Unit
+            val needsUpgrade = storedFormat == null || storedFormat == PARENT_PASSWORD_FORMAT_LEGACY
+            val verified = when {
+                storedFormat == PARENT_PASSWORD_FORMAT_ENCODED_V1 ->
+                    withContext(Dispatchers.Default) { ParentPasswordHasher.verify(input, stored) }
+                needsUpgrade -> stored == input
+                else -> false
             }
+            if (!verified) return false
+            if (!needsUpgrade) return true // ENCODED_V1：成功校验不写任何值
+
+            val encoded = withContext(Dispatchers.Default) { ParentPasswordHasher.hash(input) }
+            var upgraded = false
+            dataStore.edit { pending ->
+                // 快照失效说明密码在此期间被改写，本次校验依据不再成立。
+                if (pending[PARENT_PASSWORD] == stored &&
+                    pending[PARENT_PASSWORD_FORMAT] == storedFormat
+                ) {
+                    pending[PARENT_PASSWORD] = encoded
+                    pending[PARENT_PASSWORD_FORMAT] = PARENT_PASSWORD_FORMAT_ENCODED_V1
+                    upgraded = true
+                }
+            }
+            upgraded
+        } finally {
+            isVerifyingParentPassword = false
+            parentPasswordVerifyMutex.unlock()
         }
-        return verified
     }
 
     /** 测试夹具专用：原样快照值与格式标记，绝不经 setParentPassword 二次哈希。 */

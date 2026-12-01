@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import com.hstudy.app.i18n.ShareStrings
 import com.hstudy.app.i18n.currentDisplayLanguageSnapshot
+import kotlinx.coroutines.flow.Flow
 import java.io.File
 
 /**
@@ -19,6 +20,7 @@ import java.io.File
  * 与 App 首帧同口径；代价与窗口见该函数的 KDoc。
  */
 class AndroidFileSharer(private val context: Context) : FileSharer {
+    private val requestStore = AndroidFileRequestStore.get(context)
 
     override fun shareTextFile(
         fileName: String,
@@ -57,16 +59,20 @@ class AndroidFileSharer(private val context: Context) : FileSharer {
         }
     }
 
-    override fun pickTextFile(onResult: (String?) -> Unit) {
-        FilePickerActivity.callback = onResult
-        try {
+    override fun pickTextFile(): String {
+        val request = requestStore.create(FileRequestKind.FILE_PICK)
+        return try {
             context.startActivity(
                 Intent(context, FilePickerActivity::class.java)
+                    .putExtra(FilePickerActivity.EXTRA_REQUEST_ID, request.id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        } catch (e: Exception) {
-            FilePickerActivity.callback = null
-            onResult(null)
+            request.id
+        } catch (error: Exception) {
+            requestStore.fail(request.id, error.message ?: error.javaClass.simpleName)
+            request.id
         }
     }
+
+    override fun observePickedText(requestId: String): Flow<String?> = requestStore.observe(requestId)
 }

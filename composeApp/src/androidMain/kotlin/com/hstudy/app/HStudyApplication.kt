@@ -6,10 +6,12 @@ import com.hstudy.app.platform.Analytics
 import com.hstudy.app.platform.AndroidCameraLauncher
 import com.hstudy.app.platform.AndroidDeviceDiscovery
 import com.hstudy.app.platform.AndroidDeviceFeedback
+import com.hstudy.app.platform.AndroidDiagnostics
 import com.hstudy.app.platform.AndroidFileSharer
 import com.hstudy.app.platform.AndroidFirebaseAnalytics
 import com.hstudy.app.platform.AndroidNotificationScheduler
 import com.hstudy.app.platform.AndroidReminderBootstrap
+import com.hstudy.app.platform.AndroidReminderPermissionController
 import com.hstudy.app.platform.NoopAnalytics
 import com.hstudy.app.platform.Platform
 import com.hstudy.app.platform.installDeviceFeedback
@@ -41,7 +43,9 @@ class HStudyApplication : Application() {
             fileSharer = AndroidFileSharer(this),
             camera = AndroidCameraLauncher(this),
             deviceDiscovery = AndroidDeviceDiscovery(this),
-            analytics = analytics
+            analytics = analytics,
+            diagnostics = AndroidDiagnostics(),
+            reminderPermissions = AndroidReminderPermissionController(this),
         )
         // 番茄钟震动/提示音/进行中通知（原 commonMain 直接调 android.* 的实现搬到这里）
         installDeviceFeedback(AndroidDeviceFeedback(this))

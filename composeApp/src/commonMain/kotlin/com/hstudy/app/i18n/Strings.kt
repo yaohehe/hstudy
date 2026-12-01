@@ -13,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 data class AppStrings(
     val role: RoleStrings,
     val settings: SettingsStrings,
+    val reminderPermissions: ReminderPermissionStrings,
     val common: CommonStrings,
     val mistake: MistakeStrings,
     val mistakeList: MistakeListStrings,
@@ -62,6 +63,7 @@ data class AppStrings(
 val AppStringsZh = AppStrings(
     role = RoleStringsZh,
     settings = SettingsStringsZh,
+    reminderPermissions = ReminderPermissionStringsZh,
     common = CommonStringsZh,
     mistake = MistakeStringsZh,
     mistakeList = MistakeListStringsZh,
@@ -110,6 +112,7 @@ val AppStringsZh = AppStrings(
 val AppStringsEn = AppStrings(
     role = RoleStringsEn,
     settings = SettingsStringsEn,
+    reminderPermissions = ReminderPermissionStringsEn,
     common = CommonStringsEn,
     mistake = MistakeStringsEn,
     mistakeList = MistakeListStringsEn,
@@ -174,7 +177,7 @@ val LocalStrings: ProvidableCompositionLocal<AppStrings> =
  * 这里刻意不给默认值：与 [LocalStrings] 一致地 fail-fast（漏注入 = 立刻报错，而不是静默按中文渲染）。
  * 全工程只有 App 根 provide 这两个 Local（另一处 CompositionLocalProvider 在
  * ui/theme/WindowSize.kt，与文案无关），所以这条错误只会在漏接线时出现。
- * 首个使用者是家长设置页的 partialTranslationNote（spec §7，仅英文态显示）。
+ * 使用者包括设备名称显示、同步诊断与键控预置文案的本地化分支。
  */
 val LocalDisplayLanguage: ProvidableCompositionLocal<DisplayLanguage> =
     staticCompositionLocalOf { error("LocalDisplayLanguage 未提供：请在 App 根注入") }

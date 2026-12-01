@@ -4,16 +4,17 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 
-/**
- * 透明辅助 Activity：调起系统文件选择器（ACTION_OPEN_DOCUMENT）导入文本，
- * 通过静态回调把内容交还给共享层；取消/失败回调 null。
- */
+/** 透明辅助 Activity：文件内容写入持久化请求，进程重建后仍可恢复。 */
 class FilePickerActivity : Activity() {
+    private lateinit var store: AndroidFileRequestStore
+    private var requestId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState != null) {
-            // 进程被回收后恢复：无法找回回调，直接结束
+        store = AndroidFileRequestStore.get(this)
+        requestId = savedInstanceState?.getString(STATE_REQUEST_ID)
+            ?: intent.getStringExtra(EXTRA_REQUEST_ID)
+        if (requestId == null) {
             finish()
             return
         }
@@ -24,8 +25,8 @@ class FilePickerActivity : Activity() {
         }
         try {
             startActivityForResult(intent, REQ_PICK)
-        } catch (e: Exception) {
-            deliver(null)
+        } catch (error: Exception) {
+            store.fail(requireNotNull(requestId), error.message ?: error.javaClass.simpleName)
             finish()
         }
     }
@@ -33,41 +34,29 @@ class FilePickerActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK) {
-            val uri = data?.data
-            val text = if (resultCode == RESULT_OK && uri != null) {
-                try {
-                    contentResolver.openInputStream(uri)?.use { stream ->
+            val id = requestId
+            val text = if (resultCode == RESULT_OK && data?.data != null) {
+                runCatching {
+                    contentResolver.openInputStream(requireNotNull(data.data))?.use { stream ->
                         stream.readBytes().toString(Charsets.UTF_8)
                     }
-                } catch (e: Exception) {
-                    null
-                }
+                }.getOrNull()
             } else {
                 null
             }
-            deliver(text)
+            if (id != null) store.complete(id, text)
         }
         finish()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        // 兜底：异常销毁时确保回调不悬挂
-        callback?.let {
-            callback = null
-            it(null)
-        }
-    }
-
-    private fun deliver(value: String?) {
-        val cb = callback
-        callback = null
-        cb?.invoke(value)
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_REQUEST_ID, requestId)
     }
 
     companion object {
-        /** 由 AndroidFileSharer.pickTextFile 设置，一次性消费 */
-        var callback: ((String?) -> Unit)? = null
+        const val EXTRA_REQUEST_ID = "extra_file_request_id"
         private const val REQ_PICK = 4101
+        private const val STATE_REQUEST_ID = "request_id"
     }
 }

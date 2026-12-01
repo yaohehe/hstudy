@@ -50,6 +50,7 @@ val M3SurfaceContainerHighest = Color(0xFFE7E1DD)
 val M3OnSurfaceVariant = Color(0xFF52443C)
 val M3Outline = Color(0xFF85736B)
 val M3OutlineVariant = Color(0xFFD7C2B9)
+val M3WarningEmphasis = Color(0xFF8C5700)
 
 // ===== Inverse 角色（Snackbar/反色容器；暖中性，取代 lightColorScheme 默认冷紫）=====
 // 暗色审计 D1/D2 收口：三对组合均经 WCAG 实算——
@@ -88,6 +89,7 @@ val M3DarkSurfaceContainerHighest = Color(0xFF38312A)
 val M3DarkOnSurfaceVariant = Color(0xFFC4B5A6)
 val M3DarkOutline = Color(0xFFA09087)
 val M3DarkOutlineVariant = Color(0xFF53443C)
+val M3DarkWarningEmphasis = Color(0xFFFFB59A)
 
 // ===== Dark Inverse 角色（暗色审计 D1-dark/D2-dark：此前未接线，回落 M3 默认冷紫）=====
 // 亮色反色容器（暖米白）+ 深色文字 + tone-40 暖橙反色主色，实算：

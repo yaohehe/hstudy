@@ -20,6 +20,7 @@ import com.hstudy.app.i18n.LocalDisplayLanguage
 import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.ui.common.HStudyTopBar
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.hstudy.app.ui.dt.SimpleDateFormat
 import coil3.compose.AsyncImage
@@ -46,7 +47,16 @@ fun ChildMistakeAddScreen(
     var subjectName by rememberSaveable { mutableStateOf(MistakeSubject.MATH.name) }
     var subject by remember { mutableStateOf(MistakeSubject.MATH) }
     var photoPath by rememberSaveable { mutableStateOf("") }
+    var pendingPhotoRequest by rememberSaveable { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingPhotoRequest) {
+        val requestId = pendingPhotoRequest ?: return@LaunchedEffect
+        if (requestId.isNotEmpty()) {
+            Platform.camera.observePhotoResult(requestId).first()?.let { photoPath = it }
+        }
+        pendingPhotoRequest = null
+    }
 
     // 从保存的名称恢复科目选择（进程恢复场景）
     LaunchedEffect(subjectName) {
@@ -121,9 +131,7 @@ fun ChildMistakeAddScreen(
 
             // 拍照按钮
             Row(verticalAlignment = Alignment.CenterVertically) {
-Button(onClick = {
-                    Platform.camera.takePhoto { path -> if (path != null) photoPath = path }
-                }) {
+Button(onClick = { pendingPhotoRequest = Platform.camera.takePhoto() }) {
                     Icon(Icons.Filled.CameraAlt, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(strings.takePhotoButton)

@@ -2,6 +2,7 @@ package com.hstudy.app.data.local
 
 import androidx.room.RoomDatabase
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.hstudy.app.data.repository.backupStamp
 import com.hstudy.app.platform.Platform
 import com.hstudy.app.platform.systemFileSystem
@@ -65,6 +66,10 @@ object MigrationSafetyHelper {
             val legacyPath = runCatching { filesPath.parent?.let { it / "databases" / DB_NAME } }.getOrNull()
             val candidates = listOfNotNull(dbDirPath, filesPath / DB_NAME, legacyPath)
             val dbFile = candidates.firstOrNull { fs.exists(it) } ?: return
+            if (!checkpointBeforeBackup(dbFile.toString())) {
+                logWarn("pre-migration backup skipped: WAL checkpoint failed")
+                return
+            }
             val backupDir = Platform.filesDir.toPath() / BACKUP_DIR
             fs.createDirectories(backupDir)
             val stamp = backupStamp()
@@ -84,6 +89,17 @@ object MigrationSafetyHelper {
             logWarn("pre-migration backup skipped: ${t.message}")
         }
     }
+
+    internal fun checkpointBeforeBackup(dbPath: String): Boolean = runCatching {
+        BundledSQLiteDriver().open(dbPath).use { connection ->
+            val statement = connection.prepare("PRAGMA wal_checkpoint(TRUNCATE)")
+            try {
+                statement.step() && statement.getLong(0) == 0L
+            } finally {
+                statement.close()
+            }
+        }
+    }.getOrDefault(false)
 
     private fun verifySchema(connection: SQLiteConnection) {
         val tables = listOf(

@@ -1,6 +1,7 @@
 package com.hstudy.app.ui.role
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -12,12 +13,17 @@ import com.hstudy.app.ui.theme.RoleCardSubtitleText
 import com.hstudy.app.ui.theme.RoleCardTitleText
 import com.hstudy.app.ui.theme.WindowSizeClass
 import com.hstudy.app.ui.theme.WindowWidthSizeClass
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +31,7 @@ import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.ui.common.AmbientBackground
 import com.hstudy.app.ui.common.ResponsiveContent
 import com.hstudy.app.ui.common.bouncyClickable
+import com.hstudy.app.ui.theme.LocalReduceMotion
 
 @Composable
 fun RoleSelectScreen(
@@ -35,18 +42,23 @@ fun RoleSelectScreen(
     val strings = LocalStrings.current.role
     val isTablet = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
 
-    // 徽章浮动动画
-    val floatTransition = rememberInfiniteTransition(label = "emblem")
-    val emblemOffset by floatTransition.animateFloat(
-        initialValue = 0f, targetValue = 10f,
-        animationSpec = infiniteRepeatable(animation = tween(1800, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "emblemFloat"
-    )
-    val starScale by floatTransition.animateFloat(
-        initialValue = 1f, targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(animation = tween(1200, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
-        label = "starPulse"
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val (emblemOffset, starScale) = if (reduceMotion) {
+        0f to 1f
+    } else {
+        val floatTransition = rememberInfiniteTransition(label = "emblem")
+        val offset by floatTransition.animateFloat(
+            initialValue = 0f, targetValue = 10f,
+            animationSpec = infiniteRepeatable(animation = tween(1800, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+            label = "emblemFloat"
+        )
+        val scale by floatTransition.animateFloat(
+            initialValue = 1f, targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(animation = tween(1200, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+            label = "starPulse"
+        )
+        offset to scale
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 氛围漂浮背景
@@ -66,15 +78,27 @@ fun RoleSelectScreen(
                         Text(
                             "📚",
                             fontSize = 80.sp,
-                            modifier = Modifier.offset(y = emblemOffset.dp)
-                        )
-                        Text(
-                            "⭐",
-                            fontSize = 34.sp,
                             modifier = Modifier
+                                .offset(y = emblemOffset.dp)
+                                .clearAndSetSemantics { }
+                        )
+                        Canvas(
+                            modifier = Modifier
+                                .size(34.dp)
                                 .offset(x = 52.dp, y = (-34).dp + emblemOffset.dp)
                                 .scale(starScale)
-                        )
+                        ) {
+                            val path = Path()
+                            for (point in 0 until 10) {
+                                val angle = -PI / 2 + point * PI / 5
+                                val radius = if (point % 2 == 0) 15f else 7f
+                                val x = 17f + radius * cos(angle).toFloat()
+                                val y = 17f + radius * sin(angle).toFloat()
+                                if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            path.close()
+                            drawPath(path, color = Color(0xFFFFC107))
+                        }
                     }
                 }
 

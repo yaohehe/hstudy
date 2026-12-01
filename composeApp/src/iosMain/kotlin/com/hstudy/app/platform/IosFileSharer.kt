@@ -3,6 +3,10 @@
 package com.hstudy.app.platform
 
 import com.hstudy.app.iosbridge.HStudyUsePageSheetPresentation
+import kotlinx.coroutines.flow.Flow
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
@@ -20,6 +24,10 @@ import platform.darwin.NSObject
  * 导入用 UIDocumentPickerViewController（public.json/public.text），delegate 回调内容。
  */
 class IosFileSharer : FileSharer {
+    private val requestStore = FileRequestStore(
+        fs = FileSystem.SYSTEM,
+        baseDir = (NSHomeDirectory() + "/Documents/file_requests").toPath(),
+    )
 
     // delegate 是 weak 引用，必须强持有直到回调完成
     private var pickerDelegate: PickerDelegate? = null
@@ -60,26 +68,27 @@ class IosFileSharer : FileSharer {
         }
     }
 
-    override fun pickTextFile(onResult: (String?) -> Unit) {
+    override fun pickTextFile(): String {
+        val request = requestStore.create(FileRequestKind.FILE_PICK)
         val root = topViewController()
         if (root == null) {
-            onResult(null)
-            return
+            requestStore.complete(request.id, null)
+            return request.id
         }
         @Suppress("DEPRECATION")
         val picker = UIDocumentPickerViewController(
             documentTypes = listOf("public.json", "public.text", "public.data"),
             inMode = UIDocumentPickerMode.UIDocumentPickerModeImport
         )
-        val delegate = PickerDelegate { result ->
-            pickerDelegate = null
-            onResult(result)
-        }
+        val delegate = PickerDelegate { result -> requestStore.complete(request.id, result) }
         pickerDelegate = delegate
         picker.delegate = delegate
         picker.allowsMultipleSelection = false
         root.presentViewController(picker, animated = true, completion = null)
+        return request.id
     }
+
+    override fun observePickedText(requestId: String): Flow<String?> = requestStore.observe(requestId)
 
     private class PickerDelegate(
         private val onResult: (String?) -> Unit

@@ -48,6 +48,7 @@ internal fun deriveMistakeListStats(
     val format = com.hstudy.app.ui.dt.SimpleDateFormat("yyyy-MM-dd", com.hstudy.app.ui.dt.Locale.getDefault())
     val forecastDates = (0..6).map { offset ->
         com.hstudy.app.ui.dt.Calendar.getInstance().apply {
+            timeInMillis = now
             add(com.hstudy.app.ui.dt.Calendar.DAY_OF_YEAR, offset)
         }.let { format.format(it.time) }
     }
