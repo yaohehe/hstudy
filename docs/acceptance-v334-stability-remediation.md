@@ -3,7 +3,7 @@
 日期：2026-11-30  
 基线：`305d49c969cc811dc7be35167647fcd0f544df70`  
 工作树：`D:\game\hstudy-1\.worktrees\remediation-v334-stability`  
-状态：**代码与 Pixel 5/API 30 云端复测完成；API 34 instrumentation 已转绿（`matrix-1zc0nawz5ng4t`，230 项 / 0 失败 / Orchestrator 已确认生效）；发布仍因 iOS、minified 真机与产物清单阻断**
+状态：**代码与 Test Lab 双端复测均按最终 `-FINAL2` 成套包转绿：API 30 `matrix-3v30t9wknkxpm`（230 项 / 0 失败 / Orchestrator 已确认生效）、API 34 `matrix-1zc0nawz5ng4t`（230 项 / 0 失败 / Orchestrator 已确认生效）；发布仍因 iOS、minified 真机与产物清单阻断**
 
 ## 1. 范围与结论
 
@@ -11,8 +11,8 @@
 
 - 代码实现：B1–B4 完成；B5 的本地闸门、Pixel 5/API 30 云端复测和发布候选文档完成。
 - 本地验证：441/441 单元测试通过，Debug APK、AndroidTest APK、lintDebug 通过；Release R8/lintVitalRelease 与 mapping 产物验证见发布交接。测试层修正后再次全量单测通过。
-- 运行时验证：Firebase Test Lab `matrix-2hqdm59vwf7yv` Robo 1/1 通过（104 操作、4 Activity、43 屏幕）；`matrix-6qovt3lk0wu9a` instrumentation 222 通过、0 失败、1 个 release-only R8 smoke 按预期跳过。首轮 `matrix-3hf0idcki879a` 的 R8 debug 断言已修正，性能门限首轮失败在相同 app APK 上未复现。API 34 instrumentation 经四轮失败点收口后由 `matrix-1zc0nawz5ng4t` 转绿（230 项、228 通过、0 失败、2 预期跳过，`RunWithOrchestrator true`）。
-- 发布结论：整改批次已按用户授权提交为 `remediation/v334-stability` 上的 `78ae22b`（119 files, +5567/-489）；**push、PR、合并、tag、GitHub Release 与站点部署仍未授权**。iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据仍缺失，工作流继续失败关闭。
+- 运行时验证：Firebase Test Lab `matrix-2hqdm59vwf7yv` Robo 1/1 通过（104 操作、4 Activity、43 屏幕）；`matrix-6qovt3lk0wu9a` instrumentation 222 通过、0 失败、1 个 release-only R8 smoke 按预期跳过，但该轮 app APK 为旧包 `f8e6aa08…`（223 项），不覆盖最终构建，自 2026-12-02 起由 -FINAL2 复跑 `matrix-3v30t9wknkxpm` 取代（230 项、229 通过、0 失败、1 预期跳过，提交后与完成后两次读回 `RunWithOrchestrator true`）。首轮 `matrix-3hf0idcki879a` 的 R8 debug 断言已修正，性能门限首轮失败在相同 app APK 上未复现。API 34 instrumentation 经四轮失败点收口后由 `matrix-1zc0nawz5ng4t` 转绿（230 项、228 通过、0 失败、2 预期跳过，`RunWithOrchestrator true`）。
+- 发布结论：整改批次已按用户授权提交为 `remediation/v334-stability` 上的 `78ae22b`（119 files, +5567/-489，后续文档修正 `a7acc47`/`a937a3b`）并推送，PR #9 已创建；合并、tag、GitHub Release 与站点部署按发布链在证据齐备后执行。iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据仍缺失，工作流继续失败关闭。
 
 ## 2. 整改内容
 
@@ -78,7 +78,7 @@
 | 秘密扫描自测 | PASS | `.verify-v334/b5-secret-red.txt`、`.verify-v334/b5-secret-green.txt` |
 | 全 Git 历史秘密扫描 | PASS，0 findings | `.verify-v334/b5-secret-full-history.txt` |
 | analytics/i18n/版本/duplicate-API 闸门 | PASS | `.verify-v334/b5-static-gates*.txt`、`.verify-v334/b5-i18n-template*.txt` |
-| Android instrumentation 运行时 | PASS：Pixel 5/API 30/en-US，222 通过、0 失败、1 预期跳过 | `.verify-v334/testlab/instrumentation-matrix-6qovt3lk0wu9a.md`、`.verify-v334/testlab/instrumentation-matrix-6qovt3lk0wu9a-success.png` |
+| Android instrumentation 运行时（历史轮） | PASS：Pixel 5/API 30/en-US，222 通过、0 失败、1 预期跳过；app APK 为旧包 `f8e6aa08…`/223 项，不覆盖最终构建，由下方 -FINAL2 轮取代 | `.verify-v334/testlab/instrumentation-matrix-6qovt3lk0wu9a.md`、`.verify-v334/testlab/instrumentation-matrix-6qovt3lk0wu9a-success.png` |
 | API 34 首轮 instrumentation | FAIL：Pixel 8/API 34，220 通过、1 深链超时、2 跳过；失败视频/logcat 已归档 | `.verify-v334/testlab/instrumentation-api34-matrix-37y3k1oq423w6.md` |
 | API 34 旧 APK 复测 | INVALID：221 通过、0 失败、2 跳过，但新测试缺失且 Orchestrator=false | `.verify-v334/testlab/instrumentation-api34-matrix-39bqrznq74xby.md` |
 | API 34 最终 instrumentation | FAIL：225 项中 218 通过、5 失败、2 跳过；两个新运行时配置测试通过，深链与 teardown 失败，Orchestrator 未激活 | `.verify-v334/testlab/instrumentation-api34-matrix-1jpj0nhnon6zt.md` |
@@ -90,7 +90,8 @@
 | API 34 settings-fallback 复测 | FAIL：`matrix-2bqexx7pjotom`，227 项中 221 通过、4 失败、2 跳过；`RunWithOrchestrator true`；2 个权限用例试图观察另一进程的 Settings、1 个深链断言读取已被 helper 还原的 `activity.intent`、1 个交接检查点竞态 | `.verify-v334/testlab/instrumentation-api34-matrix-2bqexx7pjotom.md` |
 | API 34 密码门修复复测 | FAIL：`matrix-awpmjkhk5c6ma`，230 项中 227 通过、1 失败、2 跳过；前四轮失败点全部转绿；运行属性 `RunWithOrchestrator false`（向导复选框默认未勾选）且超时 20 分钟，故不作为发布证据 | `.verify-v334/testlab/instrumentation-api34-matrix-awpmjkhk5c6ma.md` |
 | **API 34 最终 instrumentation** | **PASS：`matrix-1zc0nawz5ng4t`（2026-12-01 22:20），230 项、228 通过、0 失败、2 预期跳过；Pixel 8 / API 34 / en_US / 纵向 / 30 分钟；运行属性确认 `RunWithOrchestrator true`；APK 成套 `-FINAL2`** | `.verify-v334/testlab/instrumentation-api34-matrix-1zc0nawz5ng4t.md` |
-| 原始 Test Lab 产物归档 | PASS：API 30 instrumentation XML/logcat/视频；Robo actions/crawlscript/logcat/代表截图；API 34 失败视频/logcat | `.verify-v334/testlab/summary.md` |
+| **API 30 最终 instrumentation** | **PASS：`matrix-3v30t9wknkxpm`（2026-12-02 07:24 用户手动提交），230 项、229 通过、0 失败、1 预期跳过（仅 `R8ReleaseSmokeTest`；`ListFlowBenchmarkTest` 在参考机真跑）；Pixel 5 / API 30 / en_US / 纵向 / 30 分钟；运行属性提交后与完成后两次确认 `RunWithOrchestrator true`；APK 成套 `-FINAL2`，与 API 34 绿灯轮同哈希** | `.verify-v334/testlab/instrumentation-api30-matrix-3v30t9wknkxpm.md` |
+| 原始 Test Lab 产物归档 | PASS：API 30 历史轮 XML/logcat/视频；API 30 -FINAL2 轮 XML（domSnapshot 重建口径，见证据文档，logcat/视频留 GCS）；Robo actions/crawlscript/logcat/代表截图；API 34 失败轮视频/logcat 与最终轮 XML/logcat | `.verify-v334/testlab/summary.md` |
 | Robo 运行时 | PASS：Pixel 5/API 30/en-US，1/1 设备通过 | `.verify-v334/testlab/robo-matrix-2hqdm59vwf7yv.md`、`.verify-v334/testlab/robo-matrix-2hqdm59vwf7yv-success.png` |
 | iOS/macOS 运行时 | ENVIRONMENT_BLOCKED；Windows 上三个 compile/cinterop/KSP 任务均为 `SKIPPED`，Gradle exit 0 不算编译证据 | `.verify-v334/b5-ios-compile.txt` |
 
@@ -117,18 +118,21 @@ R-01–R-13 的逐项 RED/GREEN 与残余状态见 `.verify-v334/evidence-ledger
 ### Open issues
 
 - **Critical：无。**
-- **Important：无未修复代码缺陷。** Pixel 5/API 30 真实 Test Lab 已通过；API 34、iOS 原生运行时、minified 真机、mapping 上传和最终签名 APK 仍是发布阻断证据，不是可用编译结果替代的事项。
+- **Important：无未修复代码缺陷。** Pixel 5/API 30 真实 Test Lab 已按最终 -FINAL2 包通过（`matrix-3v30t9wknkxpm`，230 项、0 失败、`RunWithOrchestrator true`）；API 34 亦已转绿（`matrix-1zc0nawz5ng4t`）；iOS 原生运行时、minified 真机、mapping 上传和最终签名 APK 仍是发布阻断证据，不是可用编译结果替代的事项。
 - Minor：现有 Compose/Material 弃用警告仍在；本批不做无关 API 迁移。
 
 ### Assessment
 
-**Ready to merge/publish：No。** 整改代码已提交（`78ae22b`）且本地代码、静态验证、Pixel 5/API 30 与
-Pixel 8/API 34 Test Lab 均已通过，但缺少 iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据；
-push/PR/合并/发布均未获授权。
+**Ready to merge/publish：No（暂时）。** 整改代码已提交（`78ae22b` + 文档修正）并推送，PR #9 已开；本地代码、
+静态验证、Pixel 5/API 30（`matrix-3v30t9wknkxpm`）与 Pixel 8/API 34（`matrix-1zc0nawz5ng4t`）Test Lab 均已按
+最终 -FINAL2 包通过。合并仍待本 PR 双 CI 转绿；发布还缺 iOS 原生运行时、minified 真机、mapping 上传与
+最终签名 APK 证据。合并/tag/Release/部署按用户已授权的发布链顺序执行。
 
 ## 5. 环境阻塞与后续复测
 
-1. **Android 真机/Test Lab**：Pixel 5/API 30/en-US Robo 与 app+instrumentation 已完成并通过；Pixel 8/API 34/en-US
+1. **Android 真机/Test Lab**：Pixel 5/API 30/en-US Robo 与 app+instrumentation 已完成并通过；API 30 最终 -FINAL2
+   轮 `matrix-3v30t9wknkxpm`（2026-12-02 07:24 用户手动提交）230 项、229 通过、0 失败、1 预期跳过，运行属性
+   提交后与完成后两次确认 `RunWithOrchestrator true`，取代旧包历史轮 `matrix-6qovt3lk0wu9a`；Pixel 8/API 34/en-US
    instrumentation 经 `matrix-3b814nzitsxkn`→`matrix-9snkuevhm3kja`→`matrix-27rnrmvzvetpx`→`matrix-i40z1kekrleva`→
    `matrix-2bqexx7pjotom`→`matrix-awpmjkhk5c6ma` 六轮逐条根因收口，最终由 `matrix-1zc0nawz5ng4t` 转绿
    （230 项、228 通过、0 失败、2 预期跳过，运行属性 `RunWithOrchestrator true`，30 分钟超时）。
