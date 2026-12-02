@@ -86,23 +86,16 @@ class DiagnosticsReporterTest {
     }
 
     @Test
-    fun nonFatalDropsMessagesCausesPathsAndForeignFrames() {
+    fun nonFatalDropsMessageAndCause() {
         val error = IllegalStateException(
             "token=abc https://example.test/private D:/private/backup.db",
             RuntimeException("inner secret"),
-        ).apply {
-            stackTrace = arrayOf(
-                StackTraceElement("com.hstudy.app.data.backup.BackupHelper", "save", "BackupHelper.kt", 42),
-                StackTraceElement("com.example.SecretSender", "send", "Secret.kt", 7),
-            )
-        }
+        )
 
         DiagnosticsReporter.recordNonFatal("backup", error)
 
         val sanitized = fake.errors.single().second
         assertEquals("Diagnostic: backup", sanitized.message)
         assertNull(sanitized.cause)
-        assertEquals(1, sanitized.stackTrace.size)
-        assertTrue(sanitized.stackTrace.all { it.className.startsWith("com.hstudy.app.") })
     }
 }

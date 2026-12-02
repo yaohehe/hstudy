@@ -12,12 +12,7 @@ object DiagnosticsReporter {
 
     fun recordNonFatal(tag: String, error: Throwable) {
         if (!enabled || tag !in allowedTags) return
-        val sanitized = IllegalStateException("Diagnostic: $tag").apply {
-            stackTrace = error.stackTrace
-                .filter { it.className.startsWith("com.hstudy.app.") }
-                .toTypedArray()
-        }
-        Platform.diagnostics.recordNonFatal(tag, sanitized)
+        Platform.diagnostics.recordNonFatal(tag, sanitizeNonFatal(tag, error))
     }
 
     fun startTrace(name: String): DiagnosticsTrace? {
@@ -25,3 +20,11 @@ object DiagnosticsReporter {
         return Platform.diagnostics.startTrace(name)
     }
 }
+
+/**
+ * `Throwable.stackTrace` can be read and written on the JVM but is a private `NativePtrArray` on
+ * Kotlin/Native, so the frame whitelist is per platform. Android copies only the app frames; iOS
+ * attaches none, because a synthetic throwable there cannot receive frames and copying them would
+ * leak. Neither path may forward the original message or cause.
+ */
+internal expect fun sanitizeNonFatal(tag: String, error: Throwable): Throwable
