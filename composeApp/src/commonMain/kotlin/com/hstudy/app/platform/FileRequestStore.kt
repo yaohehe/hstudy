@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
 import okio.FileSystem
 import okio.Path
 import kotlin.uuid.ExperimentalUuidApi
@@ -23,7 +24,7 @@ private data class StoredOutcome(val present: Boolean, val value: String?)
 class FileRequestStore(
     private val fs: FileSystem,
     private val baseDir: Path,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     companion object {
         const val TTL_MILLIS = 24L * 60L * 60L * 1000L
