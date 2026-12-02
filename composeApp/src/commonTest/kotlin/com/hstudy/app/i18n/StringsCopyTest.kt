@@ -208,7 +208,8 @@ private val EN_STATIC_POINTS_MENTIONS = setOf(
  */
 private val SETTINGS_STATIC_DIFFERS_FIELDS = setOf(
     // Task 5 的语言分区（languageZh / languageEn 两个自称词除外）
-    "languageTitle", "languageSystem", "languageNote", "partialTranslationNote",
+    "languageTitle", "languageSystem", "languageNote",
+    "versionTitle", "privacySummaryTitle", "privacySummaryBody", "privacyDialogButton",
     // v3.2.0 Analytics 开关（spec §5）
     "analyticsTitle", "analyticsNote",
     // 顶栏与家长密码
@@ -221,7 +222,8 @@ private val SETTINGS_STATIC_DIFFERS_FIELDS = setOf(
     // 每周学习周报
     "weeklyReportTitle", "weeklyReportNote", "weeklyReportOnMessage", "weeklyReportOffMessage",
     // 数据备份与恢复
-    "backupCardTitle", "backupNote", "backupButton", "backupRunningLabel", "restoreButton",
+    "backupCardTitle", "backupNote", "backupButton", "exportBackupButton", "importBackupButton",
+    "backupRunningLabel", "restoreButton",
     "backupSuccessMessage", "restoreDialogTitle", "restoreDialogNote", "restoreConfirmButton",
     "restoreSuccessMessage", "restartAppNote",
     // 手动文件同步
@@ -348,24 +350,18 @@ class StringsCopyTest {
         )
     }
 
-    /**
-     * partialTranslationNote 只在**英文态**渲染（spec §7："英文态在该页附一行说明"）：
-     * 这句话是给英文读者看的——他打开设置看到界面还是中文，需要知道"是还没适配"而不是"有 bug"。
-     * 中文态读同一句是不通的，Task 11 之后更是直接变成假话，所以页面用
-     * `LocalDisplayLanguage.current == DisplayLanguage.EN` 把它守卫起来。
-     *
-     * 本文件**无法**单测这条渲染分支：它发生在组合期，而仓库没有 Compose UI 测试依赖
-     * （Task 12 之前的约定是不新增该依赖）。能被自动证明的只有下面这组 ZH≠EN 漏译守卫，
-     * 以及整表扫描；守卫本身靠 ParentSettingsScreen 处的注释与代码路径承担。
-     * ZH 侧的值仍然保留：data class 要求两份表字段对齐，Task 11 会复用同一字段。
-     */
     @Test
-    fun settingsLanguageCopyDiffers() {
+    fun settingsTransparencyCopyDiffers() {
         assertDiffers(
             AppStringsZh.settings.languageTitle to AppStringsEn.settings.languageTitle,
             AppStringsZh.settings.languageNote to AppStringsEn.settings.languageNote,
-            AppStringsZh.settings.partialTranslationNote to AppStringsEn.settings.partialTranslationNote,
+            AppStringsZh.settings.versionTitle to AppStringsEn.settings.versionTitle,
+            AppStringsZh.settings.privacySummaryTitle to AppStringsEn.settings.privacySummaryTitle,
+            AppStringsZh.settings.privacySummaryBody to AppStringsEn.settings.privacySummaryBody,
+            AppStringsZh.settings.privacyDialogButton to AppStringsEn.settings.privacyDialogButton,
         )
+        assertEquals("3.3.4 (30304)", AppStringsZh.settings.versionValue("3.3.4", 30304))
+        assertEquals("3.3.4 (30304)", AppStringsEn.settings.versionValue("3.3.4", 30304))
     }
 
     @Test

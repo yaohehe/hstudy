@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -17,6 +18,7 @@ import com.hstudy.app.i18n.LocalDisplayLanguage
 import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.ui.common.HStudyTopBar
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.hstudy.app.ui.dt.SimpleDateFormat
 import coil3.compose.AsyncImage
@@ -36,8 +38,17 @@ fun ChildProofCaptureScreen(
     val displayLanguage = LocalDisplayLanguage.current
 
     var photoPath by remember { mutableStateOf("") }
+    var pendingPhotoRequest by rememberSaveable { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingPhotoRequest) {
+        val requestId = pendingPhotoRequest ?: return@LaunchedEffect
+        if (requestId.isNotEmpty()) {
+            Platform.camera.observePhotoResult(requestId).first()?.let { photoPath = it }
+        }
+        pendingPhotoRequest = null
+    }
 
     Scaffold(
         topBar = { HStudyTopBar(title = strings.title, onNavigateBack = onNavigateBack) },
@@ -60,9 +71,7 @@ fun ChildProofCaptureScreen(
 
             // 拍照按钮
             FilledTonalButton(
-                onClick = {
-                    Platform.camera.takePhoto { path -> if (path != null) photoPath = path }
-                },
+                onClick = { pendingPhotoRequest = Platform.camera.takePhoto() },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Filled.CameraAlt, contentDescription = null)

@@ -30,11 +30,7 @@ class WeeklyReportReceiver : BroadcastReceiver() {
             try {
                 AppGraph.init()
                 // 本周一 0 点作为统计起点
-                val weekStart = Calendar.getInstance().apply {
-                    set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-                    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
+                val weekStart = weeklyReportWeekStart(Calendar.getInstance())
 
                 val focusMin = AppGraph.focusRepository.getDailyFocusMinutesSince(weekStart).first()
                     .sumOf { it.totalMinutes }

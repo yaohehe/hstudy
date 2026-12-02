@@ -1,8 +1,10 @@
 package com.hstudy.app.platform
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * 平台环境入口：Android 在 Application.onCreate 初始化，iOS 在 App 启动时初始化。
@@ -21,6 +23,8 @@ object Platform {
     var camera: CameraLauncher = NoopCameraLauncher
     var deviceDiscovery: DeviceDiscovery = NoopDeviceDiscovery
     var analytics: Analytics = NoopAnalytics
+    var diagnostics: Diagnostics = NoopDiagnostics
+    var reminderPermissions: ReminderPermissionController = NoopReminderPermissionController
     var appChannel: String = "release"
 
     private val _pendingRoute = MutableStateFlow<String?>(null)
@@ -58,7 +62,9 @@ object Platform {
         fileSharer: FileSharer = NoopFileSharer,
         camera: CameraLauncher = NoopCameraLauncher,
         deviceDiscovery: DeviceDiscovery = NoopDeviceDiscovery,
-        analytics: Analytics = NoopAnalytics
+        analytics: Analytics = NoopAnalytics,
+        diagnostics: Diagnostics = NoopDiagnostics,
+        reminderPermissions: ReminderPermissionController = NoopReminderPermissionController,
     ) {
         this.filesDir = filesDir
         this.cacheDir = cacheDir
@@ -68,7 +74,26 @@ object Platform {
         this.camera = camera
         this.deviceDiscovery = deviceDiscovery
         this.analytics = analytics
+        this.diagnostics = diagnostics
+        this.reminderPermissions = reminderPermissions
     }
+}
+
+data class ReminderPermissionStatus(
+    val notificationsGranted: Boolean,
+    val exactAlarmsGranted: Boolean,
+)
+
+interface ReminderPermissionController {
+    fun status(): ReminderPermissionStatus
+    fun openNotificationSettings()
+    fun openExactAlarmSettings()
+}
+
+object NoopReminderPermissionController : ReminderPermissionController {
+    override fun status(): ReminderPermissionStatus = ReminderPermissionStatus(true, true)
+    override fun openNotificationSettings() = Unit
+    override fun openExactAlarmSettings() = Unit
 }
 
 data class ScheduledReminder(
@@ -165,13 +190,15 @@ interface FileSharer {
         onResult: (ShareResult) -> Unit = {},
     ): ShareResult
 
-    /** 打开系统文件选择器导入文本，回调返回内容；取消时回调 null */
-    fun pickTextFile(onResult: (String?) -> Unit)
+    /** 打开系统文件选择器导入文本，返回可跨进程恢复的请求 ID；取消时观察流发出 null。 */
+    fun pickTextFile(): String
+    fun observePickedText(requestId: String): Flow<String?>
 }
 
 interface CameraLauncher {
-    /** 拍照并保存到应用私有目录，回调返回文件绝对路径；取消/失败回调 null */
-    fun takePhoto(onResult: (String?) -> Unit)
+    /** 拍照并保存到应用私有目录，返回可跨进程恢复的请求 ID；取消/失败时观察流发出 null。 */
+    fun takePhoto(): String
+    fun observePhotoResult(requestId: String): Flow<String?>
 }
 
 data class DiscoveredDevice(val name: String, val address: String, val port: Int)
@@ -197,11 +224,13 @@ object NoopFileSharer : FileSharer {
         onResult: (ShareResult) -> Unit,
     ): ShareResult = ShareResult.Failed("File sharing is unavailable")
 
-    override fun pickTextFile(onResult: (String?) -> Unit) { onResult(null) }
+    override fun pickTextFile(): String = ""
+    override fun observePickedText(requestId: String): Flow<String?> = emptyFlow()
 }
 
 object NoopCameraLauncher : CameraLauncher {
-    override fun takePhoto(onResult: (String?) -> Unit) { onResult(null) }
+    override fun takePhoto(): String = ""
+    override fun observePhotoResult(requestId: String): Flow<String?> = emptyFlow()
 }
 
 object NoopDeviceDiscovery : DeviceDiscovery {

@@ -64,6 +64,10 @@ jobs:
         # Runtime execution is handled by the Firebase Test Lab matrix; CI must at
         # least compile and package the full new instrumentation suite on every PR.
         run: ./gradlew :composeApp:assembleDebug :composeApp:assembleDebugAndroidTest --no-daemon
+      - name: Build minified Test Lab app and instrumentation APKs
+        # The release workflow owns real symbol upload; this gate only keeps the
+        # R8 release instrumentation target buildable on every PR.
+        run: ./gradlew :composeApp:assembleRelease :composeApp:assembleReleaseAndroidTest -PtestLabRelease -x :composeApp:uploadCrashlyticsMappingFileRelease --no-daemon
       - name: Run unit tests
         run: ./gradlew :composeApp:testDebugUnitTest --no-daemon
       - uses: actions/upload-artifact@v4
@@ -72,3 +76,9 @@ jobs:
           path: |
             composeApp/build/outputs/apk/debug/*.apk
             composeApp/build/outputs/apk/androidTest/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HStudy-testlab-release-apks
+          path: |
+            composeApp/build/outputs/apk/release/*.apk
+            composeApp/build/outputs/apk/androidTest/release/*.apk

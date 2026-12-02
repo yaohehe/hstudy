@@ -206,7 +206,7 @@ fun ParentPointsScreen(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                                 )
                             }
-                            items(sectionRecords) { record ->
+                            items(sectionRecords, key = { it.id }) { record ->
                                 PointRecordCard(record = record, wishNamesById = wishNamesById)
                             }
                         }

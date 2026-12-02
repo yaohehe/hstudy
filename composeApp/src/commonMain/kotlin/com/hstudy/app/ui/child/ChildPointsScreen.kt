@@ -165,7 +165,7 @@ fun ChildPointsScreen(
                                     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                                 )
                             }
-                            items(sectionRecords) { record ->
+                            items(sectionRecords, key = { it.id }) { record ->
                                 PointHistoryItem(record = record, wishNamesById = wishNamesById)
                             }
                         }

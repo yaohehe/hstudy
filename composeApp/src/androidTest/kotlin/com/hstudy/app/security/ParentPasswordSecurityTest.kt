@@ -12,8 +12,10 @@ import java.io.File
 import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -229,6 +231,29 @@ class ParentPasswordSecurityTest {
 
         assertTrue(ParentPasswordHasher.verify("correct horse battery staple", encoded))
         assertFalse(ParentPasswordHasher.verify("correct horse battery stapler", encoded))
+    }
+
+    @Test
+    fun concurrentVerificationIsSingleFlightAndLeavesDataStoreUntouched() = runBlocking {
+        withPreferences { preferences, _, file ->
+            val password = "single-flight-password"
+            preferences.setParentPassword(password)
+            val bytesBeforeVerification = file.readBytes()
+
+            // UNDISPATCHED: the first call takes the in-flight lock and stops at its first
+            // DataStore read, so the second call is provably concurrent rather than merely late.
+            val first = async(start = CoroutineStart.UNDISPATCHED) { preferences.verifyParentPassword(password) }
+            assertTrue(preferences.isVerifyingParentPassword)
+            assertFalse(preferences.verifyParentPassword(password))
+
+            assertTrue(first.await())
+            assertFalse(preferences.isVerifyingParentPassword)
+            assertArrayEquals(bytesBeforeVerification, file.readBytes())
+
+            // The lock is released for the next attempt rather than held for the process lifetime.
+            assertTrue(preferences.verifyParentPassword(password))
+            assertFalse(preferences.verifyParentPassword("wrong password"))
+        }
     }
 
     private suspend fun withPreferences(

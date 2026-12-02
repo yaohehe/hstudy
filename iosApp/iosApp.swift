@@ -2,6 +2,8 @@ import SwiftUI
 import ComposeApp
 import FirebaseCore
 import FirebaseAnalytics
+import FirebaseCrashlytics
+import FirebasePerformance
 import UserNotifications
 
 private let iosNotificationDelegate = IOSNotificationDelegate()
@@ -32,6 +34,10 @@ struct iOSApp: App {
     init() {
         if FirebaseApp.app() == nil { FirebaseApp.configure() }
         if FirebaseApp.app() == nil { print("analytics: FirebaseApp configure failed; noop") }
+        FirebaseAnalytics.Analytics.setAnalyticsCollectionEnabled(false)
+        Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(false)
+        Performance.sharedInstance().isInstrumentationEnabled = false
+        Performance.sharedInstance().isDataCollectionEnabled = false
         let channel: String
         #if DEBUG
         channel = "debug"
@@ -41,7 +47,11 @@ struct iOSApp: App {
         // Set the notification delegate before SwiftUI creates the root controller so a cold-start
         // notification response is retained in Platform.pendingRoute and passes through the normal gate.
         UNUserNotificationCenter.current().delegate = iosNotificationDelegate
-        IosPlatformKt.doInitIosPlatform(analytics: FirebaseAnalyticsBridge(), appChannel: channel)
+        IosPlatformKt.doInitIosPlatform(
+            analytics: FirebaseAnalyticsBridge(),
+            diagnostics: FirebaseDiagnosticsBridge(),
+            appChannel: channel
+        )
     }
 
     var body: some Scene {

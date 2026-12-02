@@ -16,6 +16,7 @@ import com.hstudy.app.i18n.stringsFor
 import com.hstudy.app.i18n.systemLanguageTag
 import com.hstudy.app.platform.AnalyticsEvent
 import com.hstudy.app.platform.AnalyticsReporter
+import com.hstudy.app.platform.DiagnosticsReporter
 import com.hstudy.app.platform.Platform
 import com.hstudy.app.platform.ReminderKind
 import com.hstudy.app.platform.ScheduledReminder
@@ -184,7 +185,10 @@ object AppGraph {
         // 单独一条 launch：collect 永不返回，混进下面那条就会挡住补默认数据与恢复提醒的整段逻辑。
         // v3.2.0：订阅扩了三条（analyticsEnabled/currentRole/appLanguage 的埋点上报），语言那条顺带发 language_changed。
         AnalyticsReporter.setChannel(Platform.appChannel)
-        appScope.launch { userPreferences.analyticsEnabled.collect { AnalyticsReporter.setEnabled(it) } }
+        appScope.launch { userPreferences.analyticsEnabled.collect {
+            AnalyticsReporter.setEnabled(it)
+            DiagnosticsReporter.setEnabled(it)
+        } }
         appScope.launch { userPreferences.currentRole.collect { it?.let { role -> AnalyticsReporter.setRole(role) } } }
         appScope.launch {
             var lastStored: String? = null

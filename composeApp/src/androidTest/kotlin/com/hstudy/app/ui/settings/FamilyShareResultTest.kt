@@ -25,6 +25,8 @@ import com.hstudy.app.ui.sync.FamilySyncExportShareButton
 import com.hstudy.app.ui.theme.HStudyTheme
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
 import okio.Path
@@ -82,7 +84,8 @@ class FamilyShareResultTest {
                         onResult: (ShareResult) -> Unit,
                     ) = ShareResult.Failed("injected chooser failure")
 
-                    override fun pickTextFile(onResult: (String?) -> Unit) = Unit
+                    override fun pickTextFile(): String = ""
+                    override fun observePickedText(requestId: String): Flow<String?> = emptyFlow()
                 },
             )
 

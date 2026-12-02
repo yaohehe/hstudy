@@ -62,3 +62,6 @@ Podfile.lock
 # superpowers scratch
 .worktrees/
 .superpowers/
+
+# Release verification scratch (APKs, mappings, Test Lab raw artifacts) stays local
+.verify-*/

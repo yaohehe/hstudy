@@ -130,7 +130,7 @@ fun ChildRewardStoreScreen(
                             // 兑换商品统一网格布局（指令 3.4-奖励1）：手机 2 列 / 平板 3 列，
                             // 用 chunked 行实现（LazyColumn 内不再嵌 LazyRow/网格，避免嵌套滚动约束）
                             val perRow = if (isTablet) 3 else 2
-                            items(catRewards.chunked(perRow)) { rowRewards ->
+                            items(catRewards.chunked(perRow), key = { it.first().id }) { rowRewards ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     rowRewards.forEach { reward ->
                                         RewardStoreCard(
@@ -155,7 +155,7 @@ fun ChildRewardStoreScreen(
                             Text(strings.historyTitle, style = MaterialTheme.typography.titleMedium)
                             Spacer(modifier = Modifier.height(8.dp))
                         }
-                        items(exchanges.take(10)) { exchange ->
+                        items(exchanges.take(10), key = { it.id }) { exchange ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("🎁", style = MaterialTheme.typography.titleMedium)

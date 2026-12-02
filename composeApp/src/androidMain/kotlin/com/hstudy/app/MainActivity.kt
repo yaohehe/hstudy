@@ -10,7 +10,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import com.hstudy.app.ui.common.LocalAppLifecycle
 import com.hstudy.app.platform.NotificationRoutes
 import com.hstudy.app.platform.Platform
 import com.hstudy.app.ui.navigation.Screen
@@ -34,11 +36,13 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val navigator = rememberAppNavigator(Screen.RoleSelect.route)
-            BackHandler(enabled = navigator.backStack.size > 1) {
-                navigator.popBackStack()
+            CompositionLocalProvider(LocalAppLifecycle provides lifecycle) {
+                val navigator = rememberAppNavigator(Screen.RoleSelect.route)
+                BackHandler(enabled = navigator.backStack.size > 1) {
+                    navigator.popBackStack()
+                }
+                App(navigator)
             }
-            App(navigator)
         }
     }
 

@@ -32,6 +32,7 @@ import com.hstudy.app.i18n.achievementCopy
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.platform.AnalyticsEvent
 import com.hstudy.app.platform.AnalyticsReporter
+import com.hstudy.app.platform.DiagnosticsReporter
 import com.hstudy.app.time.SystemAppClock
 import com.hstudy.app.ui.common.*
 import kotlinx.coroutines.delay
@@ -48,6 +49,10 @@ fun ChildTaskListScreen(
     val displayLanguage = LocalDisplayLanguage.current
     val app = AppGraph
     val scope = rememberCoroutineScope()
+    val taskListTrace = remember { DiagnosticsReporter.startTrace("task_list") }
+    DisposableEffect(taskListTrace) {
+        onDispose { taskListTrace?.stop() }
+    }
     val tasks by app.taskRepository.getAllActiveTasks().collectAsState(initial = emptyList())
     val totalPoints by app.pointRepository.getTotalPoints().collectAsState(initial = 0)
 
@@ -125,10 +130,10 @@ fun ChildTaskListScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(selected = selectedCategory == null, onClick = { selectedCategory = null }, label = { Text(strings.filterAll) })
-                    FilterChip(selected = selectedCategory == TaskCategory.BASIC, onClick = { selectedCategory = if (selectedCategory == TaskCategory.BASIC) null else TaskCategory.BASIC }, label = { Text(strings.filterBasic) })
-                    FilterChip(selected = selectedCategory == TaskCategory.ENHANCEMENT, onClick = { selectedCategory = if (selectedCategory == TaskCategory.ENHANCEMENT) null else TaskCategory.ENHANCEMENT }, label = { Text(strings.filterEnhancement) })
-                    FilterChip(selected = selectedCategory == TaskCategory.HABIT, onClick = { selectedCategory = if (selectedCategory == TaskCategory.HABIT) null else TaskCategory.HABIT }, label = { Text(strings.filterHabits) })
+                    FilterChip(selected = selectedCategory == null, onClick = { selectedCategory = null }, modifier = Modifier.minimumTouchTarget(), label = { Text(strings.filterAll) })
+                    FilterChip(selected = selectedCategory == TaskCategory.BASIC, onClick = { selectedCategory = if (selectedCategory == TaskCategory.BASIC) null else TaskCategory.BASIC }, modifier = Modifier.minimumTouchTarget(), label = { Text(strings.filterBasic) })
+                    FilterChip(selected = selectedCategory == TaskCategory.ENHANCEMENT, onClick = { selectedCategory = if (selectedCategory == TaskCategory.ENHANCEMENT) null else TaskCategory.ENHANCEMENT }, modifier = Modifier.minimumTouchTarget(), label = { Text(strings.filterEnhancement) })
+                    FilterChip(selected = selectedCategory == TaskCategory.HABIT, onClick = { selectedCategory = if (selectedCategory == TaskCategory.HABIT) null else TaskCategory.HABIT }, modifier = Modifier.minimumTouchTarget(), label = { Text(strings.filterHabits) })
                 }
                 // ===== 次行：当前类别打卡完成比率 + 进度条（圆角 shapes.small=8dp、弹簧过渡，§3.3.2-1）=====
                 Row(

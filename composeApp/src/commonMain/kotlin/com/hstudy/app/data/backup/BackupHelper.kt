@@ -5,7 +5,9 @@ import com.hstudy.app.AppGraph
 import com.hstudy.app.data.local.DatabaseRestoreRecovery
 import com.hstudy.app.data.local.execSQL
 import com.hstudy.app.platform.Platform
+import com.hstudy.app.platform.ShareResult
 import com.hstudy.app.platform.ioDispatcher
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -153,30 +155,29 @@ class BackupHelper(
      * 分享备份到另一台设备：读取本地 SQLite 快照 → Base64 JSON 信封 → 系统文本分享面板。
      * 无备份时静默跳过。
      */
-    fun shareBackup() {
-        try {
-            if (!fs.exists(backupPath)) return
-            val bytes = fs.read(backupPath) { readByteArray() }
-            val envelope = DbBackupEnvelope(
-                type = "hstudy_db_backup",
-                version = 1,
-                data = bytes.toByteString().base64(),
-            )
-            Platform.fileSharer.shareTextFile(
-                fileName = "hstudy_backup.json",
-                content = json.encodeToString(envelope),
-                mimeType = "application/json"
-            )
-        } catch (_: Exception) {
-            // 分享失败不影响主流程
-        }
+    fun shareBackup(): Result<ShareResult> = runCatching {
+        check(fs.exists(backupPath)) { "暂无可导出的备份" }
+        val bytes = fs.read(backupPath) { readByteArray() }
+        val envelope = DbBackupEnvelope(
+            type = "hstudy_db_backup",
+            version = 1,
+            data = bytes.toByteString().base64(),
+        )
+        Platform.fileSharer.shareTextFile(
+            fileName = "hstudy_backup.json",
+            content = json.encodeToString(envelope),
+            mimeType = "application/json"
+        )
     }
 
-    /** 从文件选择器导入备份；成功后调用 [restore] 安装，Room 与仓库会在恢复流程内重建。 */
-    fun importBackup(onResult: (Result<Unit>) -> Unit) {
-        Platform.fileSharer.pickTextFile { text ->
-            onResult(if (text == null) Result.failure(Exception("未选择文件")) else importBackup(text))
+    /** 打开文件选择器并等待持久化请求结果；成功后调用 [restore] 安装。 */
+    suspend fun importBackup(): Result<Unit> = withContext(ioDispatcher) {
+        val requestId = Platform.fileSharer.pickTextFile()
+        if (requestId.isEmpty()) {
+            return@withContext Result.failure(Exception("文件选择器不可用"))
         }
+        val text = Platform.fileSharer.observePickedText(requestId).first()
+        if (text == null) Result.failure(Exception("未选择文件")) else importBackup(text)
     }
 
     /** 纯文本入口，便于在真实文件/SQLite 测试中绕过系统文件选择器。 */
@@ -264,9 +265,9 @@ class BackupHelper(
 
         suspend fun restore(): Result<Unit> = invoke().restore()
 
-        fun shareBackup() = invoke().shareBackup()
+        fun shareBackup(): Result<ShareResult> = invoke().shareBackup()
 
-        fun importBackup(onResult: (Result<Unit>) -> Unit) = invoke().importBackup(onResult)
+        suspend fun importBackup(): Result<Unit> = invoke().importBackup()
 
         internal fun productionLiveDbPath(): Path =
             Platform.dataDir.toPath() / "databases" / DB_NAME

@@ -188,9 +188,16 @@ class ListFlowBenchmarkTest {
                 "CONFIRMED" else "NOT_REPRODUCED",
             overall.getString("verdict")
         )
+        val failures = (0 until datasets.length())
+            .map { datasets.getJSONObject(it) }
+            .filter { it.getString("verdict") != "NOT_REPRODUCED" }
+            .joinToString("; ") {
+                "${it.getString("id")}: p95=${it.getDouble("p95Ms")}ms, " +
+                    "retainedHeapDelta=${it.getLong("retainedHeapDeltaBytes")} bytes, verdict=${it.getString("verdict")}"
+            }
         assertTrue(
-            "P2-08 release gate: every reference-device dataset must stay below p95 100ms and retained heap 64MiB",
-            (0 until datasets.length()).all { datasets.getJSONObject(it).getString("verdict") == "NOT_REPRODUCED" }
+            "P2-08 release gate: every reference-device dataset must stay below p95 100ms and retained heap 64MiB; $failures",
+            failures.isEmpty()
         )
     }
 

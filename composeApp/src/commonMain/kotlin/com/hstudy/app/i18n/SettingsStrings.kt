@@ -33,11 +33,11 @@ package com.hstudy.app.i18n
  *   一进一出，64 - 1 + 1 = 64 个新字段（其中 11 个函数型：10 条来自插值清单 +
  *   [deviceNameDisplayLabel] 这条"渲染期映射"）。
  *
- * **新写而非搬来的五条**（Task 5，`scripts/i18n_template_diff.py` 的表侧单边登记）：
- * [languageTitle] / [languageSystem] / [languageZh] / [languageNote] / [partialTranslationNote]
- * 这五条中文在本页**迁移前的原文里不存在**——`git show 767711d` 的那份 ParentSettingsScreen 还没有
+ * **语言区新写而非搬来的四条**（Task 5，`scripts/i18n_template_diff.py` 的表侧单边登记）：
+ * [languageTitle] / [languageSystem] / [languageZh] / [languageNote]
+ * 这四条中文在本页**迁移前的原文里不存在**——`git show 767711d` 的那份 ParentSettingsScreen 还没有
  * 语言分区，Task 5 是为这个新功能新写的文案，因此"表侧整串能在页面原文里找到"这条等价命题
- * 对这五条不成立。它们由 DISCLOSED_RESIDUALS 里五条**表侧单边**登记点名（[languageEn] = "English"
+ * 对这四条不成立。它们由 DISCLOSED_RESIDUALS 里四条**表侧单边**登记点名（[languageEn] = "English"
  * 不含汉字，本来就不入集合），逐字节等价的证据只对本页 62 条迁移位点成立。
  *
  * ZH 六条的措辞与该页既有分区一致：标题是名词短语（对照"🔒 家长密码"/"💾 数据备份与恢复"），
@@ -48,12 +48,6 @@ package com.hstudy.app.i18n
  * "🌐 + 表值"，就等于在页面代码里新增一条 UI 文案，与既有约定分叉。
  * 由 StringsCopyTest.sectionTitleCarriesItsEmojiInsideTheTable 与
  * `emojiStaysInsideTheSettingsTable` 钉住（后者穷举本页 22 条带 emoji 的静态文案与 3 条函数型出场）。
- *
- * [partialTranslationNote] 只在**英文态**渲染（spec §7），中文态下页面不显示这一行。
- * ZH 侧的值仍然保留：两份表必须字段对齐（data class 的构造是编译期成对的），Task 11 之后
- * 若中文态需要另一条提示也仍在同一字段上改，不需要动表形状。
- * **Task 11 完成后本页已经全量双语**，这句话在本页对不上的是"其它未迁页面"（Ruling 27 的
- * 审批列表与效率报表属阶段二），所以这一行仍然成立、不要删。
  *
  * 自称词规则（Ruling 6 + Ruling 15）：[languageZh] 与 [languageEn] 是语言的自称名
  * （endonym），**不随界面语言翻译**——两种 locale 下都显示「中文 / English」。
@@ -223,7 +217,11 @@ data class SettingsStrings(
     val languageZh: String,
     val languageEn: String,
     val languageNote: String,
-    val partialTranslationNote: String,
+    val versionTitle: String,
+    val versionValue: (name: String, code: Int) -> String,
+    val privacySummaryTitle: String,
+    val privacySummaryBody: String,
+    val privacyDialogButton: String,
     val analyticsTitle: String,
     val analyticsNote: String,
 
@@ -257,6 +255,8 @@ data class SettingsStrings(
     val backupCardTitle: String,
     val backupNote: String,
     val backupButton: String,
+    val exportBackupButton: String,
+    val importBackupButton: String,
     val backupRunningLabel: String,
     val restoreButton: String,
     val backupSuccessMessage: String,
@@ -349,7 +349,11 @@ val SettingsStringsZh = SettingsStrings(
     languageZh = "中文",
     languageEn = "English",
     languageNote = "选择界面显示语言，立即生效。",
-    partialTranslationNote = "部分页面仍在适配英文，会暂时保持中文显示。",
+    versionTitle = "版本信息",
+    versionValue = { name, code -> "$name ($code)" },
+    privacySummaryTitle = "隐私与数据说明",
+    privacySummaryBody = "学习记录、备份和同步文件默认仅保存在本机。开启“分享使用数据”后，才会向 Firebase 上报崩溃诊断、性能和使用统计；不会主动发送任务名称、错题正文、照片或家长密码。通知与闹钟权限可随时在系统设置中撤销。",
+    privacyDialogButton = "知道了",
     analyticsTitle = "📊 分享使用数据",
     analyticsNote = "仅统计功能使用次数、界面语言等匿名信息，不含姓名、任务内容或积分明细。关闭后立即停止上报。",
 
@@ -383,6 +387,8 @@ val SettingsStringsZh = SettingsStrings(
     backupCardTitle = "💾 数据备份与恢复",                                   // :143
     backupNote = "定期备份孩子的学习数据（积分/错题/专注/成就等），换设备或误卸载时可恢复。",  // :144
     backupButton = "备份数据",                                             // :158
+    exportBackupButton = "导出备份文件",
+    importBackupButton = "从文件导入备份",
     backupRunningLabel = "备份中...",                                      // :158
     restoreButton = "恢复数据",                                            // :162
     backupSuccessMessage = "✅ 备份成功！文件已保存到应用目录",                  // :153
@@ -446,7 +452,11 @@ val SettingsStringsEn = SettingsStrings(
     languageZh = "中文",
     languageEn = "English",
     languageNote = "Choose the app language. Changes apply immediately.",
-    partialTranslationNote = "Some screens are not translated yet and stay in Chinese.",
+    versionTitle = "Version",
+    versionValue = { name, code -> "$name ($code)" },
+    privacySummaryTitle = "Privacy and data",
+    privacySummaryBody = "Learning records, backups, and sync files stay on this device by default. When usage sharing is enabled, crash diagnostics, performance data, and usage statistics are sent to Firebase. Task titles, mistake text, photos, and parent passwords are not intentionally sent. Notification and alarm permissions can be revoked in system settings at any time.",
+    privacyDialogButton = "Got it",
     analyticsTitle = "📊 Share usage data",
     analyticsNote = "Only anonymous usage counts and app language are collected. No names, task content or point details. Turning this off stops reporting immediately.",
 
@@ -480,6 +490,8 @@ val SettingsStringsEn = SettingsStrings(
     backupCardTitle = "💾 Backup and restore",
     backupNote = "Back up your child's study data — points, mistakes, focus and achievements — to restore it on a new device or after an accidental uninstall.",
     backupButton = "Back up data",
+    exportBackupButton = "Export backup file",
+    importBackupButton = "Import backup from file",
     backupRunningLabel = "Backing up…",                                       // Ruling 44：EN 省略号统一为 U+2026
     restoreButton = "Restore data",
     backupSuccessMessage = "✅ Backup complete — the file is saved in the app folder",

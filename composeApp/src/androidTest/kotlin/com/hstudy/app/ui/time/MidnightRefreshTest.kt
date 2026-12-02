@@ -40,6 +40,7 @@ import kotlinx.datetime.atTime
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.toInstant
 import org.junit.Assert.assertSame
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -126,13 +127,21 @@ class MidnightRefreshTest {
             compose.mainClock.advanceTimeBy(1_000)
             compose.waitForIdle()
 
-            compose.waitUntil(timeoutMillis = 5_000) {
-                compose.onAllNodesWithText(OLD_PLAN).fetchSemanticsNodes().isNotEmpty()
-            }
+            // The plan card and the timeline list come from two independent Room Flows, and the
+            // clock label depends on the ticker's next snapshot. Waiting on one of them proves
+            // nothing about the others, so every asynchronously-updated node is awaited here.
+            awaitNodesPresent(
+                listOf(OLD_PLAN, EVENING_SCHEDULE, strings.childScheduleTimeline.nowLabel("23:59")),
+                "pre-midnight",
+            ) { scheduleRows(scheduleRepository) }
             compose.onNodeWithText(OLD_PLAN).assertExists()
             compose.onNodeWithText(NEW_PLAN).assertDoesNotExist()
             compose.onNodeWithText(EVENING_SCHEDULE).assertExists()
             compose.onNodeWithText(strings.childScheduleTimeline.nowLabel("23:59")).assertExists()
+            awaitNodesPresent(
+                listOf(strings.childScheduleTimeline.nowBadge),
+                "pre-midnight current badge",
+            ) { scheduleRows(scheduleRepository) }
             compose.onNode(
                 hasText(EVENING_SCHEDULE) and hasAnySibling(hasText(strings.childScheduleTimeline.nowBadge))
             ).assertExists()
@@ -144,12 +153,16 @@ class MidnightRefreshTest {
             compose.waitForIdle()
             compose.mainClock.autoAdvance = true
 
-            compose.waitUntil(timeoutMillis = 15_000) {
-                compose.onAllNodesWithText(NEW_PLAN).fetchSemanticsNodes().isNotEmpty()
-            }
-            compose.waitUntil(timeoutMillis = 15_000) {
-                compose.onAllNodesWithText(OLD_PLAN).fetchSemanticsNodes().isEmpty()
-            }
+            // nowLabel and todayDay come from one AppTimeSnapshot, so awaiting the new minute
+            // also pins the weekday the timeline filtered on.
+            awaitNodesPresent(
+                listOf(NEW_PLAN, strings.childScheduleTimeline.nowLabel("00:01")),
+                "post-midnight",
+            ) { scheduleRows(scheduleRepository) }
+            awaitNodesAbsent(
+                listOf(OLD_PLAN, strings.childScheduleTimeline.nowLabel("23:59"), strings.childScheduleTimeline.nowBadge),
+                "post-midnight stale nodes",
+            ) { scheduleRows(scheduleRepository) }
             compose.onNodeWithText(OLD_PLAN).assertDoesNotExist()
             compose.onNodeWithText(NEW_PLAN).assertExists()
             compose.onNodeWithText(EVENING_SCHEDULE).assertDoesNotExist()
@@ -161,6 +174,45 @@ class MidnightRefreshTest {
             db.close()
         }
     }
+
+    /**
+     * Bounded wait instead of an immediate assertion: the two screens observe independent Room
+     * Flows, so a node can lag its sibling by more than one frame under Test Lab load. A miss
+     * reports which nodes are wrong plus the table rows, so the next occurrence is self-diagnosing.
+     */
+    private fun awaitNodesPresent(texts: List<String>, stage: String, diagnostics: () -> String) {
+        awaitNodes(texts, stage, absent = false, diagnostics = diagnostics)
+    }
+
+    private fun awaitNodesAbsent(texts: List<String>, stage: String, diagnostics: () -> String) {
+        awaitNodes(texts, stage, absent = true, diagnostics = diagnostics)
+    }
+
+    private fun awaitNodes(
+        texts: List<String>,
+        stage: String,
+        absent: Boolean,
+        diagnostics: () -> String,
+    ) {
+        fun present(text: String): Boolean =
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+        val outcome = runCatching {
+            compose.waitUntil(timeoutMillis = 15_000) { texts.all { present(it) != absent } }
+        }
+        if (outcome.isFailure) {
+            fail("[$stage] semantics failed: ${outcome.exceptionOrNull()}; ${diagnostics()}")
+        }
+        val unexpected = texts.filter { present(it) == absent }
+        if (unexpected.isNotEmpty()) {
+            val expected = if (absent) "absent" else "present"
+            fail("[$stage] $unexpected are not $expected after 15s; ${diagnostics()}")
+        }
+    }
+
+    private fun scheduleRows(scheduleRepository: ScheduleRepository): String =
+        runBlocking { scheduleRepository.getEnabledSchedulesSync() }
+            .joinToString(prefix = "enabledSchedules=[", postfix = "]") { "${it.title}/${it.time}/repeat=${it.repeatDays}" }
 
     private fun localMillis(date: LocalDate, hour: Int, minute: Int): Long =
         date.atTime(hour, minute).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
