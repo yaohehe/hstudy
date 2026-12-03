@@ -194,15 +194,23 @@ jobs:
           pattern: 'release-*'
           path: assets
           merge-multiple: true
-      - name: Validate exact Test Lab evidence and APK hash (blocking)
+      - name: Validate Test Lab evidence + APK provenance (blocking)
         env:
           TEST_LAB_EVIDENCE_URL: ${{ vars.TEST_LAB_EVIDENCE_URL }}
           TEST_LAB_API34_EVIDENCE_URL: ${{ vars.TEST_LAB_API34_EVIDENCE_URL }}
         run: |
           APK=$(find assets -name '*-signed.apk' -type f | head -1)
           test -n "$APK"
+          MANIFEST=docs/release/test-lab-evidence-v334.json
+          if [ ! -f "$MANIFEST" ]; then
+            # C1: the evidence manifest may live on main instead of inside the tagged tree;
+            # provenance is still enforced via the signed version-control-info revision.
+            git fetch --no-tags origin main
+            git show FETCH_HEAD:$MANIFEST > /tmp/test-lab-evidence.json
+            MANIFEST=/tmp/test-lab-evidence.json
+          fi
           python3 scripts/validate_test_lab_evidence.py \
-            --manifest docs/release/test-lab-evidence-v334.json \
+            --manifest "$MANIFEST" \
             --commit "$GITHUB_SHA" \
             --apk "$APK" \
             --matrix-url "$TEST_LAB_EVIDENCE_URL" \

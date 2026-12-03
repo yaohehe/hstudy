@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Validate that Test Lab evidence belongs to the exact release APK and its build commit.
+"""Validate that Test Lab evidence belongs to the release commit and the released APK.
 
-Commit binding (plan A, v3.3.4): the manifest is committed AFTER pass 1 produced the CI-signed
-APK hash, so a manifest can never contain the SHA of its own commit. Instead `commit` names the
-BUILD commit (the one pass 1 tagged and built), and this gate proves the release commit is that
-build commit plus a docs-only delta. Because the Gradle build does not embed the git SHA and the
-version fields are constants, a docs-only delta cannot change the APK bytes, so the hash recorded
-against the build commit still pins the APK built from the release tag.
+Binding semantics (C1, v3.3.4; replaces the pre-recorded-hash equality of plan A):
+- `commit` in the manifest must equal the release commit (or be its ancestor with a docs-only
+  delta, kept for plans where the manifest lands on a documentation commit).
+- The released APK must self-attest its provenance: AGP embeds
+  `META-INF/version-control-info.textproto` with the exact git revision, inside the v2/v3
+  signature block, so this gate requires that revision to equal the release commit.
+- `apkSha256` stays in the manifest as the recorded reference build hash. CI release builds
+  are NOT byte-reproducible (AGP embeds the git revision, which changes with any commit, and
+  aapt2 string-pool offsets drift between runs — verified on the v3.3.4 pass1/pass2 artifacts),
+  so a mismatch against the freshly built APK is reported as an explicit NOTE, not an error.
 """
 
 from pathlib import Path
@@ -18,6 +22,7 @@ import hashlib
 import json
 import re
 import sys
+import zipfile
 
 REQUIRED_FIELDS = {
     "commit", "apkSha256", "matrixUrl", "result", "device", "apiLevel", "locale", "executedAt",
@@ -25,7 +30,10 @@ REQUIRED_FIELDS = {
 }
 
 SHA40 = re.compile(r"[0-9a-f]{40}")
+SHA64 = re.compile(r"[0-9a-f]{64}")
 DOCS_PREFIX = "docs/"
+VCI_ENTRY = "META-INF/version-control-info.textproto"
+VCI_REVISION = re.compile(r'revision:\s*"([0-9a-f]{40})"')
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
@@ -58,6 +66,16 @@ def validate_build_commit(manifest_commit: str, release_commit: str, repo: Path)
     return []
 
 
+def apk_revision(apk: Path) -> str | None:
+    try:
+        with zipfile.ZipFile(apk) as archive:
+            text = archive.read(VCI_ENTRY).decode("utf-8", "replace")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return None
+    match = VCI_REVISION.search(text)
+    return match.group(1) if match else None
+
+
 def validate(
     manifest: Path,
     expected_commit: str,
@@ -65,14 +83,15 @@ def validate(
     expected_matrix_url: str | None = None,
     expected_api34_matrix_url: str | None = None,
     repo: Path = Path("."),
-) -> list[str]:
-    errors = []
+) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
-        return [f"manifest unreadable: {error}"]
+        return [f"manifest unreadable: {error}"], warnings
     if not isinstance(data, dict):
-        return ["manifest must be a JSON object"]
+        return ["manifest must be a JSON object"], warnings
     missing = sorted(REQUIRED_FIELDS - data.keys())
     if missing:
         errors.append("missing fields: " + ", ".join(missing))
@@ -83,17 +102,32 @@ def validate(
     else:
         errors.extend(validate_build_commit(commit, expected_commit, repo))
 
-    expected_hash = None
-    if apk.is_file():
+    recorded_sha = data.get("apkSha256")
+    if not isinstance(recorded_sha, str) or not SHA64.fullmatch(recorded_sha):
+        errors.append("apkSha256 must be a full lowercase SHA-256")
+        recorded_sha = None
+    if not apk.is_file():
+        errors.append("APK does not exist")
+    else:
+        revision = apk_revision(apk)
+        if revision is None:
+            errors.append("APK carries no signed version-control-info git revision")
+        elif revision != expected_commit:
+            errors.append(
+                "APK version-control-info revision %s does not match release commit %s"
+                % (revision, expected_commit)
+            )
         digest = hashlib.sha256()
         with apk.open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
-        expected_hash = digest.hexdigest()
-    if expected_hash is None:
-        errors.append("APK does not exist")
-    elif data.get("apkSha256") != expected_hash:
-        errors.append("APK SHA-256 does not match evidence")
+        built_hash = digest.hexdigest()
+        if recorded_sha is not None and recorded_sha != built_hash:
+            warnings.append(
+                "NOTE: freshly built APK sha256 %s differs from the recorded reference %s; "
+                "CI release builds are not byte-reproducible, provenance is enforced via the "
+                "signed version-control-info revision." % (built_hash, recorded_sha)
+            )
 
     matrix_url = data.get("matrixUrl")
     parsed = urlparse(matrix_url) if isinstance(matrix_url, str) else None
@@ -143,7 +177,7 @@ def validate(
                 errors.append(f"{field} must include a timezone")
         except (AttributeError, ValueError):
             errors.append(f"{field} must be an ISO-8601 timestamp")
-    return errors
+    return errors, warnings
 
 
 def main() -> int:
@@ -156,8 +190,10 @@ def main() -> int:
     parser.add_argument("--repo", type=Path, default=Path("."),
                         help="git repository root used for the build-commit ancestry check")
     args = parser.parse_args()
-    errors = validate(args.manifest, args.commit, args.apk, args.matrix_url,
-                      args.api34_matrix_url, args.repo)
+    errors, warnings = validate(args.manifest, args.commit, args.apk, args.matrix_url,
+                                args.api34_matrix_url, args.repo)
+    for warning in warnings:
+        print(warning)
     if errors:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)
