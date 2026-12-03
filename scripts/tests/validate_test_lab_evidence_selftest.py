@@ -86,8 +86,81 @@ def main() -> int:
             invalid[field] = value
             assert run(invalid).returncode != 0, f"invalid value accepted: {field}={value}"
 
+        # --- plan A: build-commit binding against a real git graph ---
+        git_cases(valid, root)
+
     print("Test Lab evidence gate self-test: PASS")
     return 0
+
+
+def git_cases(valid: dict, root: Path) -> None:
+    import os
+
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "selftest", "GIT_AUTHOR_EMAIL": "selftest@example.invalid",
+        "GIT_COMMITTER_NAME": "selftest", "GIT_COMMITTER_EMAIL": "selftest@example.invalid",
+        "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "commit.gpgsign", "GIT_CONFIG_VALUE_0": "false",
+    }
+
+    def git(repo: Path, *args: str) -> str:
+        proc = subprocess.run(
+            ["git", "-c", "core.autocrlf=false", *args],
+            cwd=repo, env=env, check=True, capture_output=True, text=True,
+        )
+        return proc.stdout.strip()
+
+    repo = root / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / "composeApp").mkdir()
+    (repo / "composeApp" / "build.gradle.kts").write_text("constants only\n", encoding="utf-8")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "release-v334.md").write_text("notes\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "build commit A")
+    build_commit = git(repo, "rev-parse", "HEAD")
+
+    def run_against(release_commit: str, manifest_commit: str, apk: Path) -> subprocess.CompletedProcess:
+        value = copy.deepcopy(valid)
+        value["commit"] = manifest_commit
+        manifest_file = repo / "docs" / "evidence-case.json"
+        manifest_file.write_text(json.dumps(value), encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--manifest", str(manifest_file),
+             "--commit", release_commit, "--apk", str(apk), "--repo", str(repo)],
+            text=True, capture_output=True, check=False,
+        )
+
+    apk_path = root / "app.apk"
+    (repo / "docs" / "release").mkdir()
+    (repo / "docs" / "release" / "test-lab-evidence-v334.json").write_text("placeholder\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "docs commit D (manifest only delta)")
+    docs_commit = git(repo, "rev-parse", "HEAD")
+
+    ok = run_against(docs_commit, build_commit, apk_path)
+    assert ok.returncode == 0, "ancestor + docs-only delta rejected:\n" + ok.stdout + ok.stderr
+
+    (repo / "composeApp" / "build.gradle.kts").write_text("product change after D\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "E touches non-docs paths")
+    product_commit = git(repo, "rev-parse", "HEAD")
+    bad_delta = run_against(product_commit, build_commit, apk_path)
+    assert bad_delta.returncode != 0 and "non-docs paths" in bad_delta.stdout + bad_delta.stderr, \
+        "non-docs delta accepted:\n" + bad_delta.stdout + bad_delta.stderr
+
+    unknown = run_against(docs_commit, "1" * 40, apk_path)
+    assert unknown.returncode != 0 and "not found" in unknown.stdout + unknown.stderr, \
+        "unknown build commit accepted:\n" + unknown.stdout + unknown.stderr
+
+    descendant = run_against(build_commit, docs_commit, apk_path)
+    assert descendant.returncode != 0 and "not an ancestor" in descendant.stdout + descendant.stderr, \
+        "descendant build commit accepted:\n" + descendant.stdout + descendant.stderr
+
+    bogus_release = run_against("not-a-sha", build_commit, apk_path)
+    assert bogus_release.returncode != 0 and "release commit" in bogus_release.stdout + bogus_release.stderr, \
+        "malformed release commit accepted:\n" + bogus_release.stdout + bogus_release.stderr
 
 
 if __name__ == "__main__":

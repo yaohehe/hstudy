@@ -64,7 +64,7 @@
 - Release 启用 R8 与资源压缩，保留 Room、序列化、备份信封和 Firebase 所需规则。
 - 新增 `-PtestLabRelease`，用于构建 minified app 与匹配的 release instrumentation；该开关仅在无发布密钥时使用 debug 签名供 Test Lab 安装，正常发布签名不受影响。
 - Crashlytics 插件上传 mapping；发布工作流校验 mapping 产物并记录 SHA-256。
-- Test Lab 证据必须匹配发布 commit、APK SHA-256、Pixel 5/API 30/en-US 和 Pixel 8/API 34/en-US 两组成功结果；发布工作流同时要求 `TEST_LAB_EVIDENCE_URL` 与 `TEST_LAB_API34_EVIDENCE_URL`。
+- Test Lab 证据 manifest 绑定 pass1 实际构建签名 APK 的 **build commit**（APK SHA-256、Pixel 5/API 30/en-US 与 Pixel 8/API 34/en-US 两组成功结果）；因 manifest 本身是后续文档 commit、无法自引用其所在 commit 的 SHA，发布工作流改为校验 build commit 是 tag commit 的祖先且二者差异只落在 `docs/**`（构建常量不嵌 git SHA，故文档增量不改包字节，哈希仍强绑定该构建）。发布工作流同时要求 `TEST_LAB_EVIDENCE_URL` 与 `TEST_LAB_API34_EVIDENCE_URL`。
 - 发布前扫描全部 Git blob（含不可达历史对象）中的常见令牌与私钥，输出仅包含模式、路径和对象 SHA。
 
 ## 验证与已知限制
@@ -73,7 +73,7 @@
 - Firebase Test Lab Pixel 5/API 30/en-US：Robo 1/1 通过；instrumentation 首轮（历史包）`matrix-6qovt3lk0wu9a` 222 通过、0 失败、1 个 release-only R8 smoke 预期跳过，但其 app APK 为旧包 `f8e6aa08…`（223 项），不覆盖最终构建；-FINAL2 复跑 `matrix-3v30t9wknkxpm`（2026-12-02 07:24 用户手动提交）**230 项、229 通过、0 失败、1 预期跳过（仅 `R8ReleaseSmokeTest`；`ListFlowBenchmarkTest` 恰在 Pixel 5/API 30 参考机真跑）且提交后与完成后两次读回 `RunWithOrchestrator true`**，取代历史轮作为 API 30 发布证据。API 34 经七轮逐条收口：`matrix-3b814nzitsxkn` 219/4、`matrix-9snkuevhm3kja` 218/5、`matrix-27rnrmvzvetpx` 220/3、`matrix-i40z1kekrleva` 221/4、`matrix-2bqexx7pjotom` 221/4、`matrix-awpmjkhk5c6ma` 227/1（该轮 `RunWithOrchestrator false`，不作发布证据），最终 `matrix-1zc0nawz5ng4t` **230 项、228 通过、0 失败、2 预期跳过且 `RunWithOrchestrator true`**。失败根因分别为跨进程 Settings 观察、陈旧 `activity.intent` 断言、通知交接检查点竞态、600k PBKDF2 占用 DataStore actor、跨 Flow 立即断言；原始 JUnit XML 与 0 号/226 号用例 logcat 已归档在本地证据目录。TalkBack、Scanner、API 31+ 权限实机与 minified 真机流程仍需补充矩阵。
 - Windows 无法完成 macOS/Xcode/iOS 原生运行时验证；iOS 三目标编译、模拟器构建和 liveness smoke 由 macOS CI 执行。首版 `78ae22b` 落地时该 CI 腿尚未跑通即被合并打 tag，`ios-release` 随即以真编译失败回证（见「iOS 编译返工」节）；`iOS Build` 的容量取消属基础设施问题，既不等于失败、也不得记为绿灯。
 - 本地 Crashlytics mapping 上传受 `firebasecrashlyticssymbols.googleapis.com:443` 连接超时阻塞；本地 Release 验证排除该网络任务，CI 仍默认启用上传。
-- v3.3.4 Pixel 5/API 30 真实矩阵已完成（`matrix-3v30t9wknkxpm`，-FINAL2 成套包；历史轮 `matrix-6qovt3lk0wu9a` 跑旧包 `f8e6aa08…`/223 项，已被取代）；`docs/release/test-lab-evidence-v334.json` 仍需绑定最终 commit 与签名 APK SHA-256，发布工作流继续失败关闭。
+- v3.3.4 Pixel 5/API 30 真实矩阵已完成（`matrix-3v30t9wknkxpm`，-FINAL2 成套包；历史轮 `matrix-6qovt3lk0wu9a` 跑旧包 `f8e6aa08…`/223 项，已被取代）；`docs/release/test-lab-evidence-v334.json` 按上文 build-commit 绑定填写（含签名 APK SHA-256），发布工作流继续失败关闭。原 `--commit "$GITHUB_SHA"` 等值校验在「manifest 与自身 commit 同处一 commit」下自引用不可满足，已改为祖先+文档增量校验（`scripts/validate_test_lab_evidence.py`，自测覆盖 git 图四种形态）。
 
 ## 延后到 v3.4.0
 

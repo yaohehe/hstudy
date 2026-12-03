@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
-"""Validate that Test Lab evidence belongs to the exact release APK and commit."""
+"""Validate that Test Lab evidence belongs to the exact release APK and its build commit.
+
+Commit binding (plan A, v3.3.4): the manifest is committed AFTER pass 1 produced the CI-signed
+APK hash, so a manifest can never contain the SHA of its own commit. Instead `commit` names the
+BUILD commit (the one pass 1 tagged and built), and this gate proves the release commit is that
+build commit plus a docs-only delta. Because the Gradle build does not embed the git SHA and the
+version fields are constants, a docs-only delta cannot change the APK bytes, so the hash recorded
+against the build commit still pins the APK built from the release tag.
+"""
 
 from pathlib import Path
 from urllib.parse import urlparse
+import subprocess
 from datetime import datetime
 import argparse
 import hashlib
@@ -15,6 +24,39 @@ REQUIRED_FIELDS = {
     "api34MatrixUrl", "api34Result", "api34Device", "api34ApiLevel", "api34Locale", "api34ExecutedAt",
 }
 
+SHA40 = re.compile(r"[0-9a-f]{40}")
+DOCS_PREFIX = "docs/"
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def validate_build_commit(manifest_commit: str, release_commit: str, repo: Path) -> list[str]:
+    if not SHA40.fullmatch(release_commit):
+        return ["release commit must be a full lowercase SHA-1"]
+    if manifest_commit == release_commit:
+        return []
+    if _git(repo, "cat-file", "-e", f"{manifest_commit}^{{commit}}").returncode != 0:
+        return ["manifest commit not found in repository history"]
+    if _git(repo, "cat-file", "-e", f"{release_commit}^{{commit}}").returncode != 0:
+        return ["release commit not found in repository history"]
+    if _git(repo, "merge-base", "--is-ancestor", manifest_commit, release_commit).returncode != 0:
+        return ["manifest commit is not an ancestor of the release commit"]
+    diff = _git(repo, "diff", "--no-ext-diff", "--name-only", f"{manifest_commit}..{release_commit}")
+    if diff.returncode != 0:
+        return ["cannot diff manifest commit against release commit"]
+    non_docs = sorted(p for p in diff.stdout.splitlines() if p and not p.startswith(DOCS_PREFIX))
+    if non_docs:
+        shown = ", ".join(non_docs[:5]) + (" ..." if len(non_docs) > 5 else "")
+        return ["delta between build commit and release commit touches non-docs paths: " + shown]
+    return []
+
 
 def validate(
     manifest: Path,
@@ -22,6 +64,7 @@ def validate(
     apk: Path,
     expected_matrix_url: str | None = None,
     expected_api34_matrix_url: str | None = None,
+    repo: Path = Path("."),
 ) -> list[str]:
     errors = []
     try:
@@ -35,10 +78,10 @@ def validate(
         errors.append("missing fields: " + ", ".join(missing))
 
     commit = data.get("commit")
-    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+    if not isinstance(commit, str) or not SHA40.fullmatch(commit):
         errors.append("commit must be a full lowercase SHA-1")
-    elif commit != expected_commit:
-        errors.append("commit does not match release commit")
+    else:
+        errors.extend(validate_build_commit(commit, expected_commit, repo))
 
     expected_hash = None
     if apk.is_file():
@@ -110,8 +153,11 @@ def main() -> int:
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--matrix-url")
     parser.add_argument("--api34-matrix-url")
+    parser.add_argument("--repo", type=Path, default=Path("."),
+                        help="git repository root used for the build-commit ancestry check")
     args = parser.parse_args()
-    errors = validate(args.manifest, args.commit, args.apk, args.matrix_url, args.api34_matrix_url)
+    errors = validate(args.manifest, args.commit, args.apk, args.matrix_url,
+                      args.api34_matrix_url, args.repo)
     if errors:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)
