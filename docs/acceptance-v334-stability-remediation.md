@@ -118,7 +118,7 @@ R-01–R-13 的逐项 RED/GREEN 与残余状态见 `.verify-v334/evidence-ledger
 ### Open issues
 
 - **Critical：无。**
-- **Important：本批无未修复代码缺陷。** 合并后由 `ios-release` 暴露的三处 commonMain/iosMain 平台泄漏（`Throwable.stackTrace`、`System::currentTimeMillis`、`platform.UIKit.UIAccessibility`）已在 `9a3f434`/`0d91697` 修复，第三轮 CI 证实 Kotlin iOS 三目标编译通过；同轮新暴露的 `FirebaseDiagnosticsBridge.swift` 两处 Swift 编译错误（`KotlinThrowable as NSError`、`trace(withName:)` 标签）已按 tag-only NSError 方案修复并补了静态闸门。iOS 全链（含 Xcode 模拟器构建）验证仍以 main 上下一轮 iOS Build 结果为准。Pixel 5/API 30 真实 Test Lab 已按最终 -FINAL2 包通过（`matrix-3v30t9wknkxpm`，230 项、0 失败、`RunWithOrchestrator true`）；API 34 亦已转绿（`matrix-1zc0nawz5ng4t`）；iOS 原生运行时、minified 真机、mapping 上传和最终签名 APK 仍是发布阻断证据，不是可用编译结果替代的事项。
+- **Important：本批无未修复代码缺陷。** 合并后由 `ios-release` 暴露的三处 commonMain/iosMain 平台泄漏（`Throwable.stackTrace`、`System::currentTimeMillis`、`platform.UIKit.UIAccessibility`）已在 `9a3f434`/`0d91697` 修复，第三轮 CI 证实 Kotlin iOS 三目标编译通过；同轮新暴露的 `FirebaseDiagnosticsBridge.swift` 两处 Swift 编译错误（`KotlinThrowable as NSError`、`Performance.trace` 缺 `name:` 标签）已按 tag-only NSError 方案修复（第五轮 CI 证编译通过并精确化了标签修法）并补了静态闸门。iOS 全链（含 Xcode 模拟器构建）验证仍以修复后 main HEAD 的下一轮 iOS Build 结果为准。Pixel 5/API 30 真实 Test Lab 已按最终 -FINAL2 包通过（`matrix-3v30t9wknkxpm`，230 项、0 失败、`RunWithOrchestrator true`）；API 34 亦已转绿（`matrix-1zc0nawz5ng4t`）；iOS 原生运行时、minified 真机、mapping 上传和最终签名 APK 仍是发布阻断证据，不是可用编译结果替代的事项。
 - Minor：现有 Compose/Material 弃用警告仍在；本批不做无关 API 迁移。
 
 ### Assessment

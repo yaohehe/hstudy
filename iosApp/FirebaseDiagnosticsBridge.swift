@@ -31,7 +31,7 @@ final class FirebaseDiagnosticsBridge: NSObject, ComposeApp.Diagnostics {
 
     func startTrace(name: String) -> ComposeApp.DiagnosticsTrace? {
         guard enabled else { return nil }
-        let trace = Performance.sharedInstance().trace(withName: name)
+        let trace = Performance.sharedInstance().trace(name: name)
         trace.start()
         return FirebaseDiagnosticsTrace(trace: trace)
     }

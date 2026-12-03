@@ -45,8 +45,10 @@
   3. `iosMain` `IosReduceMotion.kt` 引用绑定中不存在的 `platform.UIKit.UIAccessibility` 类型 → 改用
      UIKit 的 C 函数 `UIAccessibilityIsReduceMotionEnabled()`（修复 commit `0d91697`）。
   4. `iosApp` `FirebaseDiagnosticsBridge.swift` 两处 Swift 编译错误（`KotlinThrowable as NSError` 无此
-     转换、`Performance.trace(name)` 缺 `withName:` 标签）→ non-fatal 改为只用白名单 tag 现造
-     `NSError(domain: "com.hstudy.diagnostics")`，不再触碰 throwable；trace 改用 `trace(withName:)`。
+     转换、`Performance.trace` 调用缺 `name:` 标签）→ non-fatal 改为只用白名单 tag 现造
+     `NSError(domain: "com.hstudy.diagnostics")`，不再触碰 throwable（该修法已被第五轮 CI 编译验证）；
+     trace 补标签为 `trace(name: name)`——首次修复时曾把报错「missing argument label 'name:'」误读成
+     ObjC 风格 `withName:`，第五轮 CI 以「have 'withName:', expected 'name:'」纠正，两处均取自 CI 全量日志。
      该文件系 v3.3.4 整改新增（Swift delegate 桥），随第三轮 CI 的 Xcode 步骤首次被编译才暴露。
 - 返工的过程性成因：第一轮 CI 日志只截取了前 40 行，commonMain 报错会中止编译、把 iosMain 的错误挡在
   其后，因此一轮只修掉一处；第二轮起改为一次取全全部编译错误行、全量静态扫描 commonMain/iosMain 的
@@ -57,7 +59,9 @@
   macOS 容量恰好可用才能发现。
 - 验证边界：Kotlin/Native 与 Xcode 均无法在 Windows 本地跑。第三轮 CI（run `47121956961`，headSha
   `0d91697`）已证明第 1–3 处修复生效（`Compile Kotlin for all iOS targets` 通过，全量日志 0 条 Kotlin
-  `e:` 错误）；Swift 桥接修复后的 iOS 编译与模拟器构建，以 main 上下一轮 `iOS Build` 结果为准。
+  `e:` 错误）；第五轮 CI（run `47130891181`，headSha `0c3302b`，经 owner 会话 workflow_dispatch 补跑，
+  前一轮 push 触发者为 macOS 容量取消）证明 non-fatal 的 tag-only `NSError` 修法编译通过、并暴露 trace
+  标签误读；最终 iOS 全链以修复后的 main HEAD 上的下一轮 `iOS Build` 结果为准。
 
 ## 发布加固
 
