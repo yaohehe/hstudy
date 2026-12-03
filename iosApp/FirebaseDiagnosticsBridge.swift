@@ -18,12 +18,20 @@ final class FirebaseDiagnosticsBridge: NSObject, ComposeApp.Diagnostics {
 
     func recordNonFatal(tag: String, error: KotlinThrowable) {
         guard enabled else { return }
-        Crashlytics.crashlytics().record(error: error as NSError)
+        // Kotlin/Native exports KotlinThrowable without an NSError conversion; the Kotlin side
+        // already sends a synthetic throwable whose only content is the allow-listed tag, so the
+        // bridge mirrors that tag into a fresh NSError and never touches the throwable.
+        let nsError = NSError(
+            domain: "com.hstudy.diagnostics",
+            code: 0,
+            userInfo: [NSLocalizedDescriptionKey: "Diagnostic: \(tag)"]
+        )
+        Crashlytics.crashlytics().record(error: nsError)
     }
 
     func startTrace(name: String) -> ComposeApp.DiagnosticsTrace? {
         guard enabled else { return nil }
-        let trace = Performance.sharedInstance().trace(name)
+        let trace = Performance.sharedInstance().trace(withName: name)
         trace.start()
         return FirebaseDiagnosticsTrace(trace: trace)
     }
