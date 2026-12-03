@@ -12,7 +12,7 @@
 - 代码实现：B1–B4 完成；B5 的本地闸门、Pixel 5/API 30 云端复测和发布候选文档完成。
 - 本地验证：441/441 单元测试通过，Debug APK、AndroidTest APK、lintDebug 通过；Release R8/lintVitalRelease 与 mapping 产物验证见发布交接。测试层修正后再次全量单测通过。
 - 运行时验证：Firebase Test Lab `matrix-2hqdm59vwf7yv` Robo 1/1 通过（104 操作、4 Activity、43 屏幕）；`matrix-6qovt3lk0wu9a` instrumentation 222 通过、0 失败、1 个 release-only R8 smoke 按预期跳过，但该轮 app APK 为旧包 `f8e6aa08…`（223 项），不覆盖最终构建，自 2026-12-02 起由 -FINAL2 复跑 `matrix-3v30t9wknkxpm` 取代（230 项、229 通过、0 失败、1 预期跳过，提交后与完成后两次读回 `RunWithOrchestrator true`）。首轮 `matrix-3hf0idcki879a` 的 R8 debug 断言已修正，性能门限首轮失败在相同 app APK 上未复现。API 34 instrumentation 经四轮失败点收口后由 `matrix-1zc0nawz5ng4t` 转绿（230 项、228 通过、0 失败、2 预期跳过，`RunWithOrchestrator true`）。
-- 发布结论：整改批次已按用户授权提交为 `remediation/v334-stability` 上的 `78ae22b`（119 files, +5567/-489，后续文档修正 `a7acc47`/`a937a3b`）并推送，PR #9 已创建；合并、tag、GitHub Release 与站点部署按发布链在证据齐备后执行。iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据仍缺失，工作流继续失败关闭。
+- 发布结论：整改批次已按用户授权提交为 `remediation/v334-stability` 上的 `78ae22b`（119 files, +5567/-489，后续文档修正 `a7acc47`/`a937a3b`）并推送，PR #9 已于 2026-12-02 22:55（UTC+8）合并为 `e9cf1da`；首个 `v3.3.4` tag 打在该 commit 后 `ios-release` 真编译失败（平台泄漏三处，返工 `9a3f434`/`0d91697` 已快进落 main），tag 待 iOS CI 转绿后重打，GitHub Release 与站点部署仍未执行。iOS 原生运行时、minified 真机、mapping 上传与最终签名 APK 证据仍缺失，工作流继续失败关闭。
 
 ## 2. 整改内容
 
@@ -118,15 +118,17 @@ R-01–R-13 的逐项 RED/GREEN 与残余状态见 `.verify-v334/evidence-ledger
 ### Open issues
 
 - **Critical：无。**
-- **Important：无未修复代码缺陷。** Pixel 5/API 30 真实 Test Lab 已按最终 -FINAL2 包通过（`matrix-3v30t9wknkxpm`，230 项、0 失败、`RunWithOrchestrator true`）；API 34 亦已转绿（`matrix-1zc0nawz5ng4t`）；iOS 原生运行时、minified 真机、mapping 上传和最终签名 APK 仍是发布阻断证据，不是可用编译结果替代的事项。
+- **Important：本批无未修复代码缺陷。** 合并后由 `ios-release` 暴露的三处 commonMain/iosMain 平台泄漏（`Throwable.stackTrace`、`System::currentTimeMillis`、`platform.UIKit.UIAccessibility`）已在 `9a3f434`/`0d91697` 修复，第三轮 CI 证实 Kotlin iOS 三目标编译通过；同轮新暴露的 `FirebaseDiagnosticsBridge.swift` 两处 Swift 编译错误（`KotlinThrowable as NSError`、`trace(withName:)` 标签）已按 tag-only NSError 方案修复并补了静态闸门。iOS 全链（含 Xcode 模拟器构建）验证仍以 main 上下一轮 iOS Build 结果为准。Pixel 5/API 30 真实 Test Lab 已按最终 -FINAL2 包通过（`matrix-3v30t9wknkxpm`，230 项、0 失败、`RunWithOrchestrator true`）；API 34 亦已转绿（`matrix-1zc0nawz5ng4t`）；iOS 原生运行时、minified 真机、mapping 上传和最终签名 APK 仍是发布阻断证据，不是可用编译结果替代的事项。
 - Minor：现有 Compose/Material 弃用警告仍在；本批不做无关 API 迁移。
 
 ### Assessment
 
-**Ready to merge/publish：No（暂时）。** 整改代码已提交（`78ae22b` + 文档修正）并推送，PR #9 已开；本地代码、
-静态验证、Pixel 5/API 30（`matrix-3v30t9wknkxpm`）与 Pixel 8/API 34（`matrix-1zc0nawz5ng4t`）Test Lab 均已按
-最终 -FINAL2 包通过。合并仍待本 PR 双 CI 转绿；发布还缺 iOS 原生运行时、minified 真机、mapping 上传与
-最终签名 APK 证据。合并/tag/Release/部署按用户已授权的发布链顺序执行。
+**Ready to merge/publish：No（暂时）。** 整改代码（`78ae22b` + 文档修正）已经 PR #9 合并为 `e9cf1da`，但
+合并发生在 iOS 腿两次 macOS 容量取消、从未真实编译验证之后，首个 `v3.3.4` tag 的 `ios-release` 随即以真
+编译失败回证（commonMain/iosMain 平台泄漏三处，两轮返工修复为 `9a3f434`/`0d91697`，均已落 main）。本地代码、
+静态验证（含新增平台泄漏闸门）、Pixel 5/API 30（`matrix-3v30t9wknkxpm`）与 Pixel 8/API 34（`matrix-1zc0nawz5ng4t`）
+Test Lab 均已按最终 -FINAL2 包通过。tag 重打与发布仍待 iOS Build 在 main 上转绿；发布还缺 iOS 原生运行时、
+minified 真机、mapping 上传与最终签名 APK 证据。后续 tag/Release/部署按用户已授权的发布链顺序执行。
 
 ## 5. 环境阻塞与后续复测
 
@@ -144,4 +146,4 @@ R-01–R-13 的逐项 RED/GREEN 与残余状态见 `.verify-v334/evidence-ledger
 
 ## 6. 发布候选
 
-发布说明见 `docs/release-v334.md`；APK/mapping/权限/签名/哈希与提议发布顺序见 `.verify-v334/release/handoff.md`。本批未执行任何共享状态操作。
+发布说明见 `docs/release-v334.md`；APK/mapping/权限/签名/哈希与提议发布顺序见本地证据目录 `.verify-v334/release/handoff.md`（gitignored）。截至 2026-12-03 已执行的共享状态操作：push `remediation/v334-stability`、PR #9 合并（`e9cf1da`）、首个 tag `v3.3.4`（指向 iOS 编译失败的 `e9cf1da`，待转绿后移除重打）、修复快进落 main（`9a3f434`、`0d91697`）；GitHub Release 与站点部署尚未执行。
