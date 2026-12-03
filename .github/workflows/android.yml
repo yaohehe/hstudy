@@ -60,6 +60,15 @@ jobs:
         run: python3 scripts/tests/no_duplicate_approval_api.py
       - name: duplicate approval API guard self-test (P2-09, blocking)
         run: python3 scripts/tests/no_duplicate_approval_api_selftest.py
+      # v3.3.4 iOS 三轮返工的教训：commonMain/iosMain 写进 JVM-only 符号
+      # （Throwable.stackTrace、System::currentTimeMillis）或不存在的 UIKit 绑定类型
+      # （platform.UIKit.UIAccessibility）时，Android 腿全绿，只有 macOS runner 上的
+      # Kotlin/Native 编译能抓，而 iOS 腿两次因容量取消未验证就合并。这道秒级文本闸门
+      # 把已知符号拦在 CI 之前，不再依赖 macOS 容量恰好可用。
+      - name: commonMain/iosMain platform leak guard (v3.3.4, blocking)
+        run: python3 scripts/check_platform_leaks.py
+      - name: commonMain/iosMain platform leak guard self-test (v3.3.4, blocking)
+        run: python3 scripts/tests/check_platform_leaks_selftest.py
       - name: Build debug app and instrumentation APKs
         # Runtime execution is handled by the Firebase Test Lab matrix; CI must at
         # least compile and package the full new instrumentation suite on every PR.

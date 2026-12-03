@@ -40,6 +40,8 @@ jobs:
           python3 scripts/analytics_call_sites.py
           python3 scripts/tests/no_duplicate_approval_api.py
           python3 scripts/tests/no_duplicate_approval_api_selftest.py
+          python3 scripts/check_platform_leaks.py
+          python3 scripts/tests/check_platform_leaks_selftest.py
           python3 scripts/tests/r8_release_config_selftest.py
           python3 scripts/tests/validate_test_lab_evidence_selftest.py
           python3 scripts/tests/scan_secrets_selftest.py
