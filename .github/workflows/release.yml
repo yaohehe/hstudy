@@ -201,14 +201,13 @@ jobs:
         run: |
           APK=$(find assets -name '*-signed.apk' -type f | head -1)
           test -n "$APK"
-          # C1: the evidence manifest lives on main (it can never contain the SHA of its own
-          # commit). APK provenance is enforced via the signed version-control-info revision
-          # equal to $GITHUB_SHA; apkSha256 is the recorded reference build (hash drift NOTE).
-          MANIFEST=/tmp/test-lab-evidence.json
-          git fetch --no-tags origin main
-          git show FETCH_HEAD:docs/release/test-lab-evidence-v334.json > "$MANIFEST"
+          # The evidence manifest ships in the tagged tree. manifest.commit references the
+          # parent code commit (docs-only delta), enforced via the build-commit ancestry rule;
+          # APK provenance is proven by the signed version-control-info revision equal to
+          # $GITHUB_SHA. apkSha256 is a reference build (CI release builds are not byte-
+          # reproducible; a hash difference is reported as a NOTE, not a failure).
           python3 scripts/validate_test_lab_evidence.py \
-            --manifest "$MANIFEST" \
+            --manifest docs/release/test-lab-evidence-v334.json \
             --commit "$GITHUB_SHA" \
             --apk "$APK" \
             --matrix-url "$TEST_LAB_EVIDENCE_URL" \
