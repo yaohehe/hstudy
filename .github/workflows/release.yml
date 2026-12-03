@@ -201,14 +201,12 @@ jobs:
         run: |
           APK=$(find assets -name '*-signed.apk' -type f | head -1)
           test -n "$APK"
-          MANIFEST=docs/release/test-lab-evidence-v334.json
-          if [ ! -f "$MANIFEST" ]; then
-            # C1: the evidence manifest may live on main instead of inside the tagged tree;
-            # provenance is still enforced via the signed version-control-info revision.
-            git fetch --no-tags origin main
-            git show FETCH_HEAD:$MANIFEST > /tmp/test-lab-evidence.json
-            MANIFEST=/tmp/test-lab-evidence.json
-          fi
+          # C1: the evidence manifest lives on main (it can never contain the SHA of its own
+          # commit). APK provenance is enforced via the signed version-control-info revision
+          # equal to $GITHUB_SHA; apkSha256 is the recorded reference build (hash drift NOTE).
+          MANIFEST=/tmp/test-lab-evidence.json
+          git fetch --no-tags origin main
+          git show FETCH_HEAD:docs/release/test-lab-evidence-v334.json > "$MANIFEST"
           python3 scripts/validate_test_lab_evidence.py \
             --manifest "$MANIFEST" \
             --commit "$GITHUB_SHA" \
