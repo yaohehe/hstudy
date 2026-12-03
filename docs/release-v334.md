@@ -44,11 +44,12 @@
      `{ Clock.System.now().toEpochMilliseconds() }`（修复 commit `0d91697`）。
   3. `iosMain` `IosReduceMotion.kt` 引用绑定中不存在的 `platform.UIKit.UIAccessibility` 类型 → 改用
      UIKit 的 C 函数 `UIAccessibilityIsReduceMotionEnabled()`（修复 commit `0d91697`）。
-  4. `iosApp` `FirebaseDiagnosticsBridge.swift` 两处 Swift 编译错误（`KotlinThrowable as NSError` 无此
+  4. `iosApp` `FirebaseDiagnosticsBridge.swift` 的 Swift 编译错误（`KotlinThrowable as NSError` 无此
      转换、`Performance.trace` 调用缺 `name:` 标签）→ non-fatal 改为只用白名单 tag 现造
      `NSError(domain: "com.hstudy.diagnostics")`，不再触碰 throwable（该修法已被第五轮 CI 编译验证）；
-     trace 补标签为 `trace(name: name)`——首次修复时曾把报错「missing argument label 'name:'」误读成
-     ObjC 风格 `withName:`，第五轮 CI 以「have 'withName:', expected 'name:'」纠正，两处均取自 CI 全量日志。
+     trace 调用先补 `name:` 标签、第六轮 CI 再证明该 SDK 版本返回 `Trace?`，最终以 `guard let` 解包收口。
+     首次修标签时曾把报错「missing argument label 'name:'」误读成 ObjC 风格 `withName:`，多耗一轮 macOS
+     排队，两处修法均以 CI 全量日志原文为准。
      该文件系 v3.3.4 整改新增（Swift delegate 桥），随第三轮 CI 的 Xcode 步骤首次被编译才暴露。
 - 返工的过程性成因：第一轮 CI 日志只截取了前 40 行，commonMain 报错会中止编译、把 iosMain 的错误挡在
   其后，因此一轮只修掉一处；第二轮起改为一次取全全部编译错误行、全量静态扫描 commonMain/iosMain 的
