@@ -69,7 +69,7 @@
 - Release 启用 R8 与资源压缩，保留 Room、序列化、备份信封和 Firebase 所需规则。
 - 新增 `-PtestLabRelease`，用于构建 minified app 与匹配的 release instrumentation；该开关仅在无发布密钥时使用 debug 签名供 Test Lab 安装，正常发布签名不受影响。
 - Crashlytics 插件上传 mapping；发布工作流校验 mapping 产物并记录 SHA-256。
-- Test Lab 证据 manifest 绑定 pass1 实际构建签名 APK 的 **build commit**（APK SHA-256、Pixel 5/API 30/en-US 与 Pixel 8/API 34/en-US 两组成功结果）；因 manifest 本身是后续文档 commit、无法自引用其所在 commit 的 SHA，发布工作流改为校验 build commit 是 tag commit 的祖先且二者差异只落在 `docs/**`（构建常量不嵌 git SHA，故文档增量不改包字节，哈希仍强绑定该构建）。发布工作流同时要求 `TEST_LAB_EVIDENCE_URL` 与 `TEST_LAB_API34_EVIDENCE_URL`。
+- Test Lab 证据 manifest 随 tag commit 入库，`commit` 字段绑定其父代码 commit（祖先 + 仅 `docs/**` 增量校验）；APK 出处由**签名块覆盖的 `version-control-info` git revision 与 tag commit 等值**自证。AGP 会把 git revision 嵌进 APK，且 v3.3.4 pass1/pass2 实测两轮同代码构建的 `resources.arsc` 有 1626 字节级联漂移——「预录哈希 ↔ 重建哈希」等值在跨 commit 与同 commit 两个维度都不成立，故 `apkSha256` 仅作参考构建记录，重建差异输出为显式 NOTE 而非判据（旧版本文档「APK 不嵌 git SHA」的表述已被证伪并更正）。发布工作流同时要求 `TEST_LAB_EVIDENCE_URL` 与 `TEST_LAB_API34_EVIDENCE_URL` 与 manifest 两 URL 逐字相等。
 - 发布前扫描全部 Git blob（含不可达历史对象）中的常见令牌与私钥，输出仅包含模式、路径和对象 SHA。
 
 ## 验证与已知限制
