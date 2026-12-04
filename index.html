@@ -262,28 +262,65 @@ tailwind.config = {
 <section id="gallery" class="max-w-7xl mx-auto px-4 sm:px-6 pb-16 md:pb-20">
   <div class="text-center max-w-2xl mx-auto mb-8 reveal">
     <h2 class="text-3xl sm:text-4xl font-black tracking-tight mb-4" data-i18n="gal_title">应用一览</h2>
-    <p class="text-on-surface-variant" data-i18n="gal_sub">真机截图，横向滑动浏览各主要页面。</p>
+    <p class="text-on-surface-variant" data-i18n="gal_sub">来自 Firebase Robo 的 v3.3.3 真机截图，按角色与场景浏览。</p>
+    <p class="mt-2 text-xs text-on-surface-variant" data-i18n="gal_source">Pixel 5 · Android 11 (API 30) · en-US · 2026-11-29</p>
   </div>
-  <div class="gal-scroll flex gap-5 overflow-x-auto pb-4 snap-x reveal">
-    <figure class="w-[150px] sm:w-[168px] shrink-0 snap-start">
+  <div class="flex flex-wrap justify-center gap-2 mb-6 reveal" role="group" aria-label="应用一览筛选">
+    <button type="button" data-gallery-filter="all" class="gallery-filter px-4 py-2 rounded-full text-sm font-medium bg-gprimary text-on-primary" aria-pressed="true" data-i18n="gal_filter_all">全部</button>
+    <button type="button" data-gallery-filter="child" class="gallery-filter px-4 py-2 rounded-full text-sm font-medium bg-surface-container text-on-surface-variant" aria-pressed="false" data-i18n="gal_filter_child">孩子端</button>
+    <button type="button" data-gallery-filter="parent" class="gallery-filter px-4 py-2 rounded-full text-sm font-medium bg-surface-container text-on-surface-variant" aria-pressed="false" data-i18n="gal_filter_parent">家长端</button>
+    <button type="button" data-gallery-filter="focus" class="gallery-filter px-4 py-2 rounded-full text-sm font-medium bg-surface-container text-on-surface-variant" aria-pressed="false" data-i18n="gal_filter_focus">专注</button>
+  </div>
+  <div id="galleryScroll" class="gal-scroll flex gap-5 overflow-x-auto pb-4 snap-x reveal">
+    <figure data-gallery-cat="all" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
       <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
-        <img src="assets/role-select.jpg" alt="HStudy 角色选择页" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+        <img src="assets/robo-role-select.png" alt="HStudy v3.3.3 角色选择页 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
       </div>
       <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_role">角色选择</figcaption>
     </figure>
-    <figure class="w-[150px] sm:w-[168px] shrink-0 snap-start">
+    <figure data-gallery-cat="parent" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
       <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
-        <img src="assets/parent-home-top.jpg" alt="HStudy 家长管理台" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+        <img src="assets/robo-parent-dashboard.png" alt="HStudy v3.3.3 家长管理台 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
       </div>
       <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_parent">家长管理台</figcaption>
     </figure>
-    <figure class="w-[150px] sm:w-[168px] shrink-0 snap-start">
+    <figure data-gallery-cat="child" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
       <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
-        <img src="assets/child-home-top.jpg" alt="HStudy 我的学习页（孩子端）" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+        <img src="assets/robo-child-home.png" alt="HStudy v3.3.3 孩子首页 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
       </div>
       <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_child">我的学习（孩子端）</figcaption>
     </figure>
-    <figure class="w-[150px] sm:w-[168px] shrink-0 snap-start">
+    <figure data-gallery-cat="child" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
+      <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
+        <img src="assets/robo-checkin.png" alt="HStudy v3.3.3 今日打卡 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+      </div>
+      <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_checkin">今日打卡</figcaption>
+    </figure>
+    <figure data-gallery-cat="focus" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
+      <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
+        <img src="assets/robo-pomodoro.png" alt="HStudy v3.3.3 番茄钟 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+      </div>
+      <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_pomodoro">番茄钟</figcaption>
+    </figure>
+    <figure data-gallery-cat="focus" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
+      <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
+        <img src="assets/robo-focus-grid.png" alt="HStudy v3.3.3 舒尔特方格 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+      </div>
+      <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_focus">舒尔特方格</figcaption>
+    </figure>
+    <figure data-gallery-cat="parent" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
+      <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
+        <img src="assets/robo-task-manage.png" alt="HStudy v3.3.3 任务管理 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+      </div>
+      <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_tasks">任务管理</figcaption>
+    </figure>
+    <figure data-gallery-cat="child" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
+      <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
+        <img src="assets/robo-growth-path.png" alt="HStudy v3.3.3 成长路径 Robo 截图" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top">
+      </div>
+      <figcaption class="text-center text-xs mt-2 font-medium text-on-surface-variant" data-i18n="gal_cap_growth">成长路径</figcaption>
+    </figure>
+    <figure data-gallery-cat="child" class="gallery-item w-[150px] sm:w-[168px] shrink-0 snap-start">
       <div class="relative w-full aspect-[9/19] rounded-[1.6rem] overflow-hidden shadow-card ring-1 ring-outline-variant bg-[#1f1f1f]">
         <img src="assets/mistake-notebook-top.jpg" alt="HStudy 错题本页" loading="lazy" class="absolute inset-0 w-full h-full object-contain object-top">
       </div>
@@ -392,7 +429,7 @@ tailwind.config = {
           <svg class="w-14 h-14 shrink-0" aria-label="HStudy app icon"><use href="#hs-logo"/></svg>
           <div>
             <div class="font-bold text-lg leading-tight">HStudy</div>
-            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.3 · Android & iOS 双平台同源构建</div>
+            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.4 · Android & iOS 双平台同源构建</div>
           </div>
         </div>
         <ol class="space-y-5">
@@ -415,7 +452,7 @@ tailwind.config = {
           <svg class="w-14 h-14 shrink-0" aria-label="HStudy app icon"><use href="#hs-logo"/></svg>
           <div>
             <div class="font-bold text-lg leading-tight">HStudy</div>
-            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.3 · Android & iOS 双平台同源构建</div>
+            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.4 · Android & iOS 双平台同源构建</div>
           </div>
         </div>
         <p class="text-sm text-on-surface-variant leading-relaxed mb-5" data-i18n="i0">当前 iOS 交付物为<strong class="text-on-surface">未签名的模拟器构建包</strong>（本账号无 Apple 开发者证书，TestFlight / App Store 上架为后续计划）。</p>
@@ -442,7 +479,7 @@ cd hstudy
 # Android Release 构建（本地签名需配置 RELEASE_KEYSTORE_* 环境变量）
 ./gradlew :composeApp:assembleRelease
 
-# 全量单元测试（404+ 用例，含积分不变量回归套件）
+# 全量单元测试（445+ 用例，含积分不变量回归套件）
 ./gradlew :composeApp:testDebugUnitTest
 
 # iOS 模拟器框架构建（macOS）
@@ -462,16 +499,28 @@ cd hstudy
   <ol class="space-y-5 reveal">
     <li class="bg-surface-container-lowest rounded-3xl p-6 shadow-card border border-outline-variant/60">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
-        <span class="text-xl font-black text-gprimary">v3.3.3</span><span class="text-xs text-on-surface-variant/70">2026-11-28</span>
+        <span class="text-xl font-black text-gprimary">v3.3.4</span><span class="text-xs text-on-surface-variant/70">2026-12-04</span>
         <span class="text-xs px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-medium" data-i18n="cl_latest">最新版本</span>
       </div>
-      <h3 class="font-bold mb-2" data-i18n="cl_333_t">动态加固发布批</h3>
+      <h3 class="font-bold mb-2" data-i18n="cl_334_t">稳定性整改发布批</h3>
       <ul class="text-sm text-on-surface-variant leading-relaxed space-y-1.5 list-disc pl-5">
-        <li data-i18n="cl_333_1">积分、审批、奖励、心愿、宠物与模板初始化落实事务和防重入，失败整体回滚；备份、恢复与家庭配置导入增加校验、回滚和空配置保护。</li>
-        <li data-i18n="cl_333_2">历史积分按账本原周期冲抵，完成率使用快照或明确标注的旧数据回退；周锚点与跨午夜刷新保持一致。</li>
-        <li data-i18n="cl_333_3">修复 Android 周报/日程重排、深链授权、返回栈、冷启动与 Activity 重建恢复。</li>
-        <li data-i18n="cl_333_4">家长密码升级为 PBKDF2 安全存储并原子迁移旧明文；分享结果区分已展示、完成、取消和失败。</li>
-        <li data-i18n="cl_333_5">积分与错题列表改为单遍统计；Pixel 5 六组性能基准全部达标，Test Lab 212/212 通过。</li>
+        <li data-i18n="cl_334_1">进程被系统回收或息屏后重建，答题栈、拍照与所选文件不再丢失；相机与文件结果跨进程恢复且只消费一次。</li>
+        <li data-i18n="cl_334_2">备份支持导出与文件导入，分享结果状态明确；迁移前安全备份先执行 WAL 检查点，失败不再生成不一致快照。</li>
+        <li data-i18n="cl_334_3">无障碍与界面整改：48dp 触控、AA 对比度提示、番茄钟与趋势图语义朗读，并支持系统“减弱动态效果”。</li>
+        <li data-i18n="cl_334_4">崩溃与性能上报共用“分享使用数据”隐私开关，默认关闭，仅上传白名单标签的净化信息。</li>
+        <li data-i18n="cl_334_5">Android 与 iOS 同栈构建：移除精确闹钟敏感权限、修复周报周起点漂移；Test Lab 双机型 230 项回归全绿，iOS 模拟器安装启动烟测通过。</li>
+      </ul>
+    </li>
+    <li class="bg-surface-container-lowest rounded-3xl p-6 shadow-card border border-outline-variant/60">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+        <span class="text-xl font-black text-gprimary">v3.3.3</span><span class="text-xs text-on-surface-variant/70">2026-11-28</span>
+      </div>
+      <h3 class="font-bold mb-2" data-i18n="cl_333_t">动态加固与真机验收</h3>
+      <ul class="text-sm text-on-surface-variant leading-relaxed space-y-1.5 list-disc pl-5">
+        <li data-i18n="cl_333_1">任务、积分、奖励、备份恢复与家庭同步全面事务化，修复并发重入和失败回滚风险。</li>
+        <li data-i18n="cl_333_2">Android 返回键、通知深链、进程重建与 iOS 通知委托完成加固。</li>
+        <li data-i18n="cl_333_3">Room schema v14 与物理迁移链验证，备份文件执行 SQLite 文件头和完整结构校验。</li>
+        <li data-i18n="cl_333_4">Firebase Test Lab Pixel 5 / API 30 精确版本 212/212 通过，六组列表性能门槛全绿。</li>
       </ul>
     </li>
     <li class="bg-surface-container-lowest rounded-3xl p-6 shadow-card border border-outline-variant/60">
@@ -643,7 +692,7 @@ cd hstudy
       <div>
         <div class="font-semibold text-on-surface mb-3 text-sm" data-i18n="ft_h3">升级兼容说明</div>
         <p class="text-xs leading-relaxed" data-i18n="ft_migrate">
-          应用数据库基于 Room（当前 schema v14），跨版本升级由带备份校验的迁移脚本保障：账本 append-only、历史数据不丢失。v2（Android 原生版）设备可直接覆盖升级至 v3.x。
+          应用数据库基于 Room（当前 schema v13），跨版本升级由带备份校验的迁移脚本保障：账本 append-only、历史数据不丢失。v2（Android 原生版）设备可直接覆盖升级至 v3.x。
         </p>
       </div>
     </div>
@@ -670,15 +719,21 @@ const I18N = {
     hero_sub:'基于 Kotlin Multiplatform 打造的 Android & iOS 双平台家庭学习管理应用：任务打卡、家长审批、番茄专注、错题复习与积分奖励，一套原生代码，全家共同使用。',
     cta_apk:'下载 Android Release (APK)', cta_repo:'前往 GitHub 仓库',
     hero_pt1:'数据全本地存储', hero_pt2:'完全开源', hero_pt3:'中英双语即时切换',
-    gal_title:'应用一览', gal_sub:'真机截图，横向滑动浏览各主要页面。',
-    gal_cap_role:'角色选择', gal_cap_parent:'家长管理台', gal_cap_child:'我的学习（孩子端）', gal_cap_mist:'错题本',
+    gal_title:'应用一览', gal_sub:'来自 Firebase Robo 的 v3.3.3 真机截图，按角色与场景浏览。', gal_source:'Pixel 5 · Android 11 (API 30) · en-US · 2026-11-29',
+    gal_filter_all:'全部', gal_filter_child:'孩子端', gal_filter_parent:'家长端', gal_filter_focus:'专注',
+    gal_cap_role:'角色选择', gal_cap_parent:'家长管理台', gal_cap_child:'我的学习（孩子端）', gal_cap_checkin:'今日打卡', gal_cap_pomodoro:'番茄钟', gal_cap_focus:'舒尔特方格', gal_cap_tasks:'任务管理', gal_cap_growth:'成长路径', gal_cap_mist:'错题本',
     cl_title:'版本更新', cl_sub:'每个版本都经过双平台 CI 与自动化回归，以下是近期更新。', cl_latest:'最新版本',
-    cl_333_t:'动态加固发布批',
-    cl_333_1:'积分、审批、奖励、心愿、宠物与模板初始化落实事务和防重入，失败整体回滚；备份、恢复与家庭配置导入增加校验、回滚和空配置保护。',
-    cl_333_2:'历史积分按账本原周期冲抵，完成率使用快照或明确标注的旧数据回退；周锚点与跨午夜刷新保持一致。',
-    cl_333_3:'修复 Android 周报/日程重排、深链授权、返回栈、冷启动与 Activity 重建恢复。',
-    cl_333_4:'家长密码升级为 PBKDF2 安全存储并原子迁移旧明文；分享结果区分已展示、完成、取消和失败。',
-    cl_333_5:'积分与错题列表改为单遍统计；Pixel 5 六组性能基准全部达标，Test Lab 212/212 通过。',
+    cl_334_t:'稳定性整改发布批',
+    cl_334_1:'进程被系统回收或息屏后重建，答题栈、拍照与所选文件不再丢失；相机与文件结果跨进程恢复且只消费一次。',
+    cl_334_2:'备份支持导出与文件导入，分享结果状态明确；迁移前安全备份先执行 WAL 检查点，失败不再生成不一致快照。',
+    cl_334_3:'无障碍与界面整改：48dp 触控、AA 对比度提示、番茄钟与趋势图语义朗读，并支持系统“减弱动态效果”。',
+    cl_334_4:'崩溃与性能上报共用“分享使用数据”隐私开关，默认关闭，仅上传白名单标签的净化信息。',
+    cl_334_5:'Android 与 iOS 同栈构建：移除精确闹钟敏感权限、修复周报周起点漂移；Test Lab 双机型 230 项回归全绿，iOS 模拟器安装启动烟测通过。',
+    cl_333_t:'动态加固与真机验收',
+    cl_333_1:'任务、积分、奖励、备份恢复与家庭同步全面事务化，修复并发重入和失败回滚风险。',
+    cl_333_2:'Android 返回键、通知深链、进程重建与 iOS 通知委托完成加固。',
+    cl_333_3:'Room schema v14 与物理迁移链验证，备份文件执行 SQLite 文件头和完整结构校验。',
+    cl_333_4:'Firebase Test Lab Pixel 5 / API 30 精确版本 212/212 通过，六组列表性能门槛全绿。',
     cl_332_t:'裁决修复批',
     cl_332_1:'里程碑奖励说明改为业务键存储，中英文随界面语言派生，不再把中文写进数据库。',
     cl_332_2:'复习里程碑与每日幸运转盘加入 CAS 防重入，狂点、双击只入账一次。',
@@ -719,7 +774,7 @@ const I18N = {
     priv_s1:'匿名功能使用统计', priv_s1d:'仅事件名与枚举值', priv_s2:'姓名 / 头像 / 任务文本', priv_s2d:'永不采集，仅本地存储',
     priv_note:'示意界面。真实开关位于 App 的家长设置页，关闭后不再初始化分析 SDK。',
     ins_title:'快速安装与构建', ins_sub:'三分钟上手：直接安装签名 Release APK、体验 iOS 模拟器包，或从源码构建。',
-    ins_ver:'v3.3.3 · Android & iOS 双平台同源构建',
+    ins_ver:'v3.3.4 · Android & iOS 双平台同源构建',
     tab_android:'Android 安装', tab_ios:'iOS 模拟器包', tab_dev:'开发者构建',
     a1:'前往 Releases 页面下载最新的 <code class="px-1.5 py-0.5 rounded bg-surface-container text-sm">HStudy-vX.Y.Z-signed.apk</code>', a1l:'打开发布页',
     a2:'在系统提示允许时，为浏览器/文件管理器开启「安装未知来源应用」权限（一次性授权即可）。',
@@ -753,15 +808,21 @@ const I18N = {
     hero_sub:'HStudy is an Android & iOS family study manager built with Kotlin Multiplatform: task check-ins, parent approval, focus timer, spaced mistake review and a points reward system — one native codebase, shared by parents and kids.',
     cta_apk:'Download Android Release (APK)', cta_repo:'View GitHub Repository',
     hero_pt1:'All data stored locally', hero_pt2:'Fully open source', hero_pt3:'Instant EN / 中文 switching',
-    gal_title:'App Gallery', gal_sub:'Real device screenshots — swipe sideways to browse the main screens.',
-    gal_cap_role:'Role Select', gal_cap_parent:'Parent Dashboard', gal_cap_child:'My Study (Child)', gal_cap_mist:'Mistake Notebook',
+    gal_title:'App Gallery', gal_sub:'Real v3.3.3 device captures from Firebase Robo, grouped by role and task.', gal_source:'Pixel 5 · Android 11 (API 30) · en-US · 2026-11-29',
+    gal_filter_all:'All', gal_filter_child:'Child', gal_filter_parent:'Parent', gal_filter_focus:'Focus',
+    gal_cap_role:'Role Select', gal_cap_parent:'Parent Dashboard', gal_cap_child:'My Study (Child)', gal_cap_checkin:"Today's Check-in", gal_cap_pomodoro:'Pomodoro', gal_cap_focus:'Focus Grid', gal_cap_tasks:'Task Management', gal_cap_growth:'Growth Path', gal_cap_mist:'Mistake Notebook',
     cl_title:'Changelog', cl_sub:'Every release passes dual-platform CI and automated regression suites. Recent updates:', cl_latest:'Latest',
-    cl_333_t:'Dynamic hardening release',
-    cl_333_1:'Points, approvals, rewards, wishes, pets and template setup now use transactions and re-entry guards with full rollback; backup, restore and family-config imports gain validation, rollback and empty-config protection.',
-    cl_333_2:'History reversals net against the original ledger period; completion rates use snapshots or clearly labelled legacy fallback, with one weekly anchor and consistent midnight refresh.',
-    cl_333_3:'Fixed Android weekly-report/schedule rescheduling, authorized deep links, back-stack behavior, cold starts and Activity recreation recovery.',
-    cl_333_4:'Parent passwords now use PBKDF2 secure storage with atomic legacy migration; share results distinguish presented, completed, cancelled and failed.',
-    cl_333_5:'Points and mistake lists now use single-pass summaries; all six Pixel 5 benchmark datasets pass and Test Lab is 212/212 green.',
+    cl_334_t:'Stability remediation release',
+    cl_334_1:'Answer stacks, photos and picked files survive process recreation and screen-off; camera and file results restore across processes and are consumed exactly once.',
+    cl_334_2:'Backup export and file import with explicit share outcomes; pre-migration safety backups run a WAL checkpoint first and skip copying on failure instead of producing inconsistent snapshots.',
+    cl_334_3:'Accessibility pass: 48dp touch targets, AA contrast tokens, spoken semantics for the focus ring and trend charts, and support for the system "reduce motion" setting.',
+    cl_334_4:'Crash and performance reporting now share the "Share usage data" privacy switch — off by default, uploading only whitelisted sanitized labels.',
+    cl_334_5:'Android and iOS build from one stack: the exact-alarm permission was removed and the weekly-report week anchor fixed; 230 Test Lab regressions are green on two device tiers and the iOS simulator install-launch smoke test passes.',
+    cl_333_t:'Dynamic hardening and device acceptance',
+    cl_333_1:'Tasks, points, rewards, backup/restore and family sync are now transactional, fixing re-entry and rollback risks.',
+    cl_333_2:'Hardened Android back navigation, notification deep links, process recreation and the iOS notification delegate.',
+    cl_333_3:'Added Room schema v14 and physical migration-chain validation; backups now check the SQLite header and full schema.',
+    cl_333_4:'Exact-version Firebase Test Lab on Pixel 5 / API 30 passed 212/212, with all six list-performance datasets green.',
     cl_332_t:'Adjudicated fixes',
     cl_332_1:'Milestone bonus notes are stored as business keys and rendered in the UI language — no more Chinese literals written to the database.',
     cl_332_2:'Review-streak milestones and the daily lucky draw gained CAS re-entry guards: rapid taps and double-clicks award points only once.',
@@ -802,7 +863,7 @@ const I18N = {
     priv_s1:'Anonymous usage analytics', priv_s1d:'Event names & enums only', priv_s2:'Names / avatars / task text', priv_s2d:'Never collected, local only',
     priv_note:'Illustration. The real switch lives in Parent Settings; once off, the analytics SDK is never initialized.',
     ins_title:'Install & Build', ins_sub:'Three minutes to start: sideload the signed release APK, run the iOS simulator build, or build from source.',
-    ins_ver:'v3.3.3 · one codebase for Android & iOS',
+    ins_ver:'v3.3.4 · one codebase for Android & iOS',
     tab_android:'Android Install', tab_ios:'iOS Simulator', tab_dev:'Developer Build',
     a1:'Grab the latest <code class="px-1.5 py-0.5 rounded bg-surface-container text-sm">HStudy-vX.Y.Z-signed.apk</code> from Releases', a1l:'Open Releases',
     a2:'When prompted, allow "install unknown apps" for your browser / file manager (one-time grant).',
@@ -861,6 +922,25 @@ document.getElementById('themeToggle').addEventListener('click', ()=>{
   applyTheme(themeMode);
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=>{ if(themeMode==='auto') applyTheme('auto'); });
+
+/* ================= gallery filters ================= */
+document.querySelectorAll('[data-gallery-filter]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const filter = btn.dataset.galleryFilter;
+    document.querySelectorAll('[data-gallery-filter]').forEach(b=>{
+      const active = b === btn;
+      b.setAttribute('aria-pressed', String(active));
+      b.classList.toggle('bg-gprimary', active);
+      b.classList.toggle('text-on-primary', active);
+      b.classList.toggle('bg-surface-container', !active);
+      b.classList.toggle('text-on-surface-variant', !active);
+    });
+    document.querySelectorAll('[data-gallery-cat]').forEach(item=>{
+      item.classList.toggle('hidden', filter !== 'all' && item.dataset.galleryCat !== filter);
+    });
+    document.getElementById('galleryScroll').scrollTo({left:0, behavior:'smooth'});
+  });
+});
 
 /* ================= tabs ================= */
 document.querySelectorAll('.tab-btn').forEach(btn=>{
