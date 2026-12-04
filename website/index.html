@@ -462,8 +462,21 @@ cd hstudy
   <ol class="space-y-5 reveal">
     <li class="bg-surface-container-lowest rounded-3xl p-6 shadow-card border border-outline-variant/60">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
-        <span class="text-xl font-black text-gprimary">v3.3.3</span><span class="text-xs text-on-surface-variant/70">2026-11-28</span>
+        <span class="text-xl font-black text-gprimary">v3.3.4</span><span class="text-xs text-on-surface-variant/70">2026-12-04</span>
         <span class="text-xs px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-medium" data-i18n="cl_latest">最新版本</span>
+      </div>
+      <h3 class="font-bold mb-2" data-i18n="cl_334_t">稳定性整改发布批</h3>
+      <ul class="text-sm text-on-surface-variant leading-relaxed space-y-1.5 list-disc pl-5">
+        <li data-i18n="cl_334_1">进程被系统回收或息屏后重建，答题栈、拍照与所选文件不再丢失；相机与文件结果跨进程恢复且只消费一次。</li>
+        <li data-i18n="cl_334_2">备份支持导出与文件导入，分享结果状态明确；迁移前安全备份先执行 WAL 检查点，失败不再生成不一致快照。</li>
+        <li data-i18n="cl_334_3">无障碍与界面整改：48dp 触控、AA 对比度提示、番茄钟与趋势图语义朗读，并支持系统“减弱动态效果”。</li>
+        <li data-i18n="cl_334_4">崩溃与性能上报共用“分享使用数据”隐私开关，默认关闭，仅上传白名单标签的净化信息。</li>
+        <li data-i18n="cl_334_5">Android 与 iOS 同栈构建：移除精确闹钟敏感权限、修复周报周起点漂移；Test Lab 双机型 230 项回归全绿，iOS 模拟器安装启动烟测通过。</li>
+      </ul>
+    </li>
+    <li class="bg-surface-container-lowest rounded-3xl p-6 shadow-card border border-outline-variant/60">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+        <span class="text-xl font-black text-gprimary">v3.3.3</span><span class="text-xs text-on-surface-variant/70">2026-11-28</span>
       </div>
       <h3 class="font-bold mb-2" data-i18n="cl_333_t">动态加固发布批</h3>
       <ul class="text-sm text-on-surface-variant leading-relaxed space-y-1.5 list-disc pl-5">
@@ -673,6 +686,12 @@ const I18N = {
     gal_title:'应用一览', gal_sub:'真机截图，横向滑动浏览各主要页面。',
     gal_cap_role:'角色选择', gal_cap_parent:'家长管理台', gal_cap_child:'我的学习（孩子端）', gal_cap_mist:'错题本',
     cl_title:'版本更新', cl_sub:'每个版本都经过双平台 CI 与自动化回归，以下是近期更新。', cl_latest:'最新版本',
+    cl_334_t:'稳定性整改发布批',
+    cl_334_1:'进程被系统回收或息屏后重建，答题栈、拍照与所选文件不再丢失；相机与文件结果跨进程恢复且只消费一次。',
+    cl_334_2:'备份支持导出与文件导入，分享结果状态明确；迁移前安全备份先执行 WAL 检查点，失败不再生成不一致快照。',
+    cl_334_3:'无障碍与界面整改：48dp 触控、AA 对比度提示、番茄钟与趋势图语义朗读，并支持系统“减弱动态效果”。',
+    cl_334_4:'崩溃与性能上报共用“分享使用数据”隐私开关，默认关闭，仅上传白名单标签的净化信息。',
+    cl_334_5:'Android 与 iOS 同栈构建：移除精确闹钟敏感权限、修复周报周起点漂移；Test Lab 双机型 230 项回归全绿，iOS 模拟器安装启动烟测通过。',
     cl_333_t:'动态加固发布批',
     cl_333_1:'积分、审批、奖励、心愿、宠物与模板初始化落实事务和防重入，失败整体回滚；备份、恢复与家庭配置导入增加校验、回滚和空配置保护。',
     cl_333_2:'历史积分按账本原周期冲抵，完成率使用快照或明确标注的旧数据回退；周锚点与跨午夜刷新保持一致。',
@@ -756,6 +775,12 @@ const I18N = {
     gal_title:'App Gallery', gal_sub:'Real device screenshots — swipe sideways to browse the main screens.',
     gal_cap_role:'Role Select', gal_cap_parent:'Parent Dashboard', gal_cap_child:'My Study (Child)', gal_cap_mist:'Mistake Notebook',
     cl_title:'Changelog', cl_sub:'Every release passes dual-platform CI and automated regression suites. Recent updates:', cl_latest:'Latest',
+    cl_334_t:'Stability remediation release',
+    cl_334_1:'Answer stacks, photos and picked files survive process recreation and screen-off; camera and file results restore across processes and are consumed exactly once.',
+    cl_334_2:'Backup export and file import with explicit share outcomes; pre-migration safety backups run a WAL checkpoint first and skip copying on failure instead of producing inconsistent snapshots.',
+    cl_334_3:'Accessibility pass: 48dp touch targets, AA contrast tokens, spoken semantics for the focus ring and trend charts, and support for the system "reduce motion" setting.',
+    cl_334_4:'Crash and performance reporting now share the "Share usage data" privacy switch — off by default, uploading only whitelisted sanitized labels.',
+    cl_334_5:'Android and iOS build from one stack: the exact-alarm permission was removed and the weekly-report week anchor fixed; 230 Test Lab regressions are green on two device tiers and the iOS simulator install-launch smoke test passes.',
     cl_333_t:'Dynamic hardening release',
     cl_333_1:'Points, approvals, rewards, wishes, pets and template setup now use transactions and re-entry guards with full rollback; backup, restore and family-config imports gain validation, rollback and empty-config protection.',
     cl_333_2:'History reversals net against the original ledger period; completion rates use snapshots or clearly labelled legacy fallback, with one weekly anchor and consistent midnight refresh.',
