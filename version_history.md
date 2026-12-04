@@ -1,9 +1,11 @@
 # HStudy 版本更新记录
 
-## v3.3.4 (2026-11-29)
-**稳定性整改候选（P0/P1 缺陷、无障碍、备份迁移、生命周期、Crashlytics/Performance 与 R8）——未发布**
+## v3.3.4 (2026-12-04)
+**稳定性整改发布批（P0/P1 缺陷、无障碍、备份迁移、生命周期、Crashlytics/Performance 与 R8）——已发布**
 
-> **发布状态**：整改候选中；代码、复测与发布准备完成后暂停，commit、push、PR、合并、tag、GitHub Release 与网站部署等待用户明确确认。
+> **发布状态**：已发布。2026-12-04 GitHub Release `v3.3.4`（tag 对象 `83736c9` → commit `eeb6961`，main 同点）由发布流水线 run `47226333054` 四 job 全绿创建：签名 APK `a253b66d…54e2`（v2+v3 签名；包内 version-control-info revision == `eeb6961`，出处自证）、`mapping.txt` `5c1810ff…c14e`、iOS 模拟器包 `a3baf22a…880a`。
+> iOS 腿第七轮 run `47144235125`（@`4f13829`）全步骤绿，含模拟器安装-启动-liveness smoke；平台泄漏四处修复加 `check_platform_leaks.py` 静态闸门防回归。Test Lab 双腿：API 30 `matrix-3v30t9wknkxpm` 230 项 229 通过 0 失败 1 预期跳过；API 34 `matrix-1zc0nawz5ng4t` 230 项 228 通过 0 失败 2 预期跳过。
+> 残余（已披露）：iOS 真机原生运行时、minified 真机流程、TalkBack/Scanner/API 31+ 权限实机矩阵、GA4 DebugView 手工核对。
 > 规格见 `docs/superpowers/specs/2026-11-29-hstudy-v334-stability-remediation-design.md`，计划见 `docs/superpowers/plans/2026-11-29-hstudy-v334-stability-remediation.md`，验收见 `docs/acceptance-v334-stability-remediation.md`，发布说明见 `docs/release-v334.md`。
 
 - 目标：修复进程重建丢栈/丢拍照/丢文件、精确闹钟合规、周报 locale 周起点、备份导入导出、无障碍 Error、生命周期与列表稳定性。

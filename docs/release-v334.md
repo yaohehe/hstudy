@@ -1,6 +1,9 @@
-# HStudy v3.3.4 发布说明（候选，未发布）
+# HStudy v3.3.4 发布说明（已发布，2026-12-04）
 
-> 本版本是稳定性整改候选，**尚未发布**。整改批次 `78ae22b`（文档修正 `a7acc47`/`a937a3b`）经 PR #9 于 2026-12-02 22:55（UTC+8）合并为 `e9cf1da`，首个 `v3.3.4` tag 随即打在该 commit 上；该 tag 的发布流水线 `ios-release` **真编译失败**（commonMain/iosMain 平台泄漏，见「iOS 编译返工」节），GitHub Release 至今未创建。需要如实记录：PR #9 的 iOS 腿此前两次均因 macOS runner 容量取消而未跑，合并是在 iOS 编译未验证的情况下发生的。修复 `9a3f434`/`0d91697` 已于 2026-12-03 快进落 main，tag 将在 iOS CI 转绿后移除并重打。Pixel 5/API 30 与 Pixel 8/API 34 Test Lab 均已按最终 `-FINAL2` 成套包通过（API 30：`matrix-3v30t9wknkxpm`，230 项、229 通过、0 失败、1 预期跳过；API 34：`matrix-1zc0nawz5ng4t`，230 项、228 通过、0 失败、2 预期跳过；两轮 app/test APK 哈希相同，运行属性均 `RunWithOrchestrator true`）；iOS 原生运行时、minified 真机与最终签名证据完成前不得发布。
+> 本版本已于 **2026-12-04** 正式发布。tag `v3.3.4`（对象 `83736c9`）peel 到 commit `eeb6961`，与 main 同点；发布流水线 run `47226333054` 四 job（verify / android-release / ios-release / publish）全绿，GitHub Release `v3.3.4` 已创建，资产：
+> `HStudy-v3.3.4-signed.apk` SHA-256 `a253b66dfede9ed5c7c72c6bc1a5f83336bbc20115a2a2c7893c1bfba65954e2`（v2+v3 签名；APK 内 `META-INF/version-control-info.textproto` 的 revision == `eeb6961`，签名块覆盖，出处自证）、`mapping.txt` SHA-256 `5c1810ff872bddc8732f134c102a991320993002564b9eadc85d6dd7ee13c14e`、`HStudy-v3.3.4-ios-simulator-unsigned.zip` SHA-256 `a3baf22aaad301f79b6d80c0e6d4e9259a0d646e7b952a194ed99d9084ee880a`。
+> 过程如实记录：整改批次 `78ae22b`（文档修正 `a7acc47`/`a937a3b`）经 PR #9 于 2026-12-02 22:55（UTC+8）合并为 `e9cf1da`，首个 `v3.3.4` tag 打在该 commit 上；该 tag 的 `ios-release` **真编译失败**（commonMain/iosMain 平台泄漏，见「iOS 编译返工」节）。需要如实记录：PR #9 的 iOS 腿此前两次均因 macOS runner 容量取消而未跑，合并是在 iOS 编译未验证的情况下发生的。修复 `9a3f434`/`0d91697` 等于 2026-12-03 快进落 main；iOS 第七轮 run `47144235125`（@`4f13829`）全步骤绿（含模拟器安装-启动-liveness smoke），tag 经 `4f13829`→`d098515`→`eeb6961` 演进到 C1 证据闸门定稿（见「发布加固」节）。Pixel 5/API 30 与 Pixel 8/API 34 Test Lab 均已按最终 `-FINAL2` 成套包通过（API 30：`matrix-3v30t9wknkxpm`，230 项、229 通过、0 失败、1 预期跳过；API 34：`matrix-1zc0nawz5ng4t`，230 项、228 通过、0 失败、2 预期跳过；两轮 app/test APK 哈希相同，运行属性均 `RunWithOrchestrator true`）。
+> 残余（已披露，不随本发布关闭）：iOS 真机原生运行时、minified 真机流程、TalkBack/Scanner/API 31+ 权限实机矩阵、GA4 DebugView 手工核对。
 
 ## 稳定性
 
@@ -62,7 +65,9 @@
   `0d91697`）已证明第 1–3 处修复生效（`Compile Kotlin for all iOS targets` 通过，全量日志 0 条 Kotlin
   `e:` 错误）；第五轮 CI（run `47130891181`，headSha `0c3302b`，经 owner 会话 workflow_dispatch 补跑，
   前一轮 push 触发者为 macOS 容量取消）证明 non-fatal 的 tag-only `NSError` 修法编译通过、并暴露 trace
-  标签误读；最终 iOS 全链以修复后的 main HEAD 上的下一轮 `iOS Build` 结果为准。
+  标签误读；第六轮 CI 暴露该 SDK 版本 `trace(name:)` 返回 `Trace?` 需 `guard let` 解包，修复后第七轮 CI
+  （run `47144235125`，headSha `4f13829`）全步骤绿——`Compile Kotlin for all iOS targets`、模拟器构建、
+  install+launch+liveness smoke 全部通过，四处泄漏至此收口；该结果随 tag 演进继续作为发布证据链一环。
 
 ## 发布加固
 

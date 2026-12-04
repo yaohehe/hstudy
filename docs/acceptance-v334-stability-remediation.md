@@ -146,4 +146,5 @@ minified 真机、mapping 上传与最终签名 APK 证据。后续 tag/Release/
 
 ## 6. 发布候选
 
-发布说明见 `docs/release-v334.md`；APK/mapping/权限/签名/哈希与提议发布顺序见本地证据目录 `.verify-v334/release/handoff.md`（gitignored）。截至 2026-12-03 已执行的共享状态操作：push `remediation/v334-stability`、PR #9 合并（`e9cf1da`）、首个 tag `v3.3.4`（指向 iOS 编译失败的 `e9cf1da`，待转绿后移除重打）、修复快进落 main（`9a3f434`、`0d91697`）；GitHub Release 与站点部署尚未执行。
+发布说明见 `docs/release-v334.md`；APK/mapping/权限/签名/哈希与发布全过程台账见本地证据目录 `.verify-v334/release/handoff.md`（gitignored）。截至 2026-12-03 已执行的共享状态操作：push `remediation/v334-stability`、PR #9 合并（`e9cf1da`）、首个 tag `v3.3.4`（指向 iOS 编译失败的 `e9cf1da`，后移除重打）、修复快进落 main（`9a3f434`、`0d91697`）。
+2026-12-04 定稿：iOS 第七轮 run `47144235125`（@`4f13829`）全绿后 tag 演进至 `eeb6961`（C1 证据闸门：签名块内 version-control-info revision == tag commit 自证出处；manifest 走祖先+仅 docs 增量；apkSha256 漂移记 NOTE），发布 run `47226333054` 四 job 全绿，GitHub Release `v3.3.4` 已创建（signed.apk `a253b66d…`、mapping.txt `5c1810ff…`、ios-simulator zip `a3baf22a…`）。gh-pages changelog 部署另行执行。
