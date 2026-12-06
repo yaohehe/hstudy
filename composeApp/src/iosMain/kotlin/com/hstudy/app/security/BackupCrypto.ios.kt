@@ -7,7 +7,6 @@ import com.hstudy.app.iosbridge.HStudyAesGcmEncrypt
 import com.hstudy.app.iosbridge.HStudyPbkdf2Sha256
 import com.hstudy.app.iosbridge.HStudyRandomBytes
 import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.ref
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSData
 import platform.Foundation.create
@@ -96,5 +95,9 @@ private fun NSData.toByteArray(): ByteArray {
     val size = length.toInt()
     if (size == 0) return ByteArray(0)
     val source = bytes() ?: return ByteArray(0)
-    return ByteArray(size).also { memcpy(it.ref, source, size.toULong()) }
+    // 不用 ByteArray.ref：该扩展在本 Kotlin 版本不存在（CI 实测 Unresolved reference 'ref'）。
+    // 固定到 addressOf(0) 与 toNSData 用同一套已证实可用的 cinterop 写法。
+    return ByteArray(size).also { dest ->
+        dest.usePinned { pinned -> memcpy(pinned.addressOf(0), source, size.toULong()) }
+    }
 }
