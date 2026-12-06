@@ -52,17 +52,29 @@ jobs:
         # 回归闸门（task 46）：证明 .app 能装能起，且启动后不因未捕获异常崩溃。
         # 本轮修复：Info.plist 缺 CADisableMinimumFrameDurationOnPhone → Compose PlistSanityCheck
         # 抛未捕获 Kotlin 异常 → SIGABRT（约启动后 60s，延迟自检触发）；这里同时断言之。
-        # 语义：模拟器基础设施抖动（无设备/装不上）判 SKIP、不红；App 真崩了才红。
+        # 语义：模拟器基础设施抖动（无设备/装不上/起不来）判 SKIP、不红；App 真崩了才红。
+        # SKIP 必须如实输出 SKIP，不得复用 PASS 文案：tag `eeb6961` 那一轮 launched=0 却打印
+        # SMOKE_RESULT=PASS，使「iOS Build 全绿」无法自证运行时存活。判定同时写入 step summary，
+        # 免得每次追溯结论都要下载整份日志。
         run: |
           set -e
+          SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
           # 直接用 runner 上已存在的可用模拟器：devicetypes/runtimes 的 JSON 形状随 Xcode 版本变化，
           # 解析键名不可靠，这里退化为文本列表里第一个 iPhone 设备的 UDID。
           UDID=$(xcrun simctl list devices available | grep -m1 iPhone | grep -Eo '[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}')
-          if [ -z "$UDID" ]; then echo "SMOKE_RESULT=SKIP (no simulator device)"; exit 0; fi
+          if [ -z "$UDID" ]; then
+            echo "SMOKE_RESULT=SKIP (no simulator device)"
+            echo "iOS simulator smoke: **SKIP** — no simulator device on this runner (runtime liveness NOT proven)" >> "$SUMMARY"
+            exit 0
+          fi
           echo "simulator=$UDID"
           xcrun simctl boot "$UDID" 2>/dev/null || echo "SMOKE: boot returned non-zero (device may already be booted)"
           APP=$(find build/ios/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -1)
-          if ! xcrun simctl install "$UDID" "$APP"; then echo "SMOKE_RESULT=SKIP (install failed: infra)"; exit 0; fi
+          if ! xcrun simctl install "$UDID" "$APP"; then
+            echo "SMOKE_RESULT=SKIP (install failed: infra)"
+            echo "iOS simulator smoke: **SKIP** — simctl install failed (runtime liveness NOT proven)" >> "$SUMMARY"
+            exit 0
+          fi
           # 断言打包进 .app 的 Info.plist 带修复键（防止 plist 未参与构建或被覆盖）
           plutil -p "$APP/Info.plist" > app_infoplist.txt 2>&1 || true
           PLIST_OK=1
@@ -143,6 +155,7 @@ jobs:
           head -300 app_console.log || true
           # 硬断言：只有"确实启动过"才判定成败；未启动 = 模拟器基础设施抖动，SKIP 不红。
           SMOKE_FAIL=0
+          SMOKE_SKIPPED=0
           [ "$PLIST_OK" = "1" ] || SMOKE_FAIL=1
           if [ "$APP_LAUNCHED" = "1" ]; then
             if grep -q "Uncaught Kotlin exception" app_console.log; then
@@ -155,9 +168,21 @@ jobs:
             fi
           else
             echo "SMOKE_SKIP: app did not launch — treating as infra, not failing"
+            SMOKE_SKIPPED=1
           fi
           xcrun simctl shutdown "$UDID" || true
-          if [ "$SMOKE_FAIL" = "1" ]; then echo "SMOKE_RESULT=FAIL"; exit 1; else echo "SMOKE_RESULT=PASS"; fi
+          # 三态收口：断言失败/真崩 = FAIL 且红；全程没拿到 PID = SKIP 且绿但明示未证明；只有启动并存活才 PASS。
+          if [ "$SMOKE_FAIL" = "1" ]; then
+            echo "SMOKE_RESULT=FAIL"
+            echo "iOS simulator smoke: **FAIL** — see liveness.log / app_console.log / crashreport_content.txt" >> "$SUMMARY"
+            exit 1
+          elif [ "$SMOKE_SKIPPED" = "1" ]; then
+            echo "SMOKE_RESULT=SKIP (app did not launch)"
+            echo "iOS simulator smoke: **SKIP** — PID never observed, app did not launch (runtime liveness NOT proven)" >> "$SUMMARY"
+          else
+            echo "SMOKE_RESULT=PASS"
+            echo "iOS simulator smoke: **PASS** — installed, launched, alive ${OBSERVE}s, no uncaught Kotlin exception" >> "$SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
