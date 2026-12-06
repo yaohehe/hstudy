@@ -7,13 +7,11 @@ import com.hstudy.app.data.local.execSQL
 import com.hstudy.app.platform.Platform
 import com.hstudy.app.platform.ShareResult
 import com.hstudy.app.platform.ioDispatcher
+import com.hstudy.app.security.BackupEnvelopeCodec
+import com.hstudy.app.security.OpenOutcome
+import com.hstudy.app.security.SealedBackup
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import okio.ByteString.Companion.decodeBase64
-import okio.ByteString.Companion.toByteString
 import okio.FileSystem
 import okio.IOException
 import okio.Path
@@ -30,7 +28,9 @@ import kotlin.uuid.Uuid
  *   COMMITTED 并清理 .bak/日志。进程死亡后 DatabaseFactory 在 Room 构造前按日志恢复 .bak 并删除部分候选；
  *   任一步失败都会先关闭已尝试重开的候选，再删除候选并回滚 .bak；候选关闭失败时保留日志与恢复文件。
  *
- * KMP 说明：跨设备传输使用 Base64 JSON 信封（type=hstudy_db_backup），本地文件仍是 SQLite 快照。
+ * KMP 说明：跨设备传输使用 **信封 v2**（随机 AES-256-GCM 数据密钥 + 家长密码/恢复码双槽包裹，
+ * type=hstudy_db_backup），本地文件仍是 SQLite 快照——本类只封「出门的信封」，不假装设备已加密。
+ * v1 明文信封仍可读，但导入后会标记出来要求重新导出。
  * [restore] 成功或回滚后都会通过生产回调重建 Room，并重新绑定仓库到新 DAO。
  */
 class BackupHelper(
@@ -41,7 +41,6 @@ class BackupHelper(
     private val closeDatabase: () -> Unit,
     private val reopenDatabase: suspend () -> Unit,
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
 
     /** 是否存在可用备份。 */
     fun hasBackup(): Boolean = fs.exists(backupPath)
@@ -152,53 +151,69 @@ class BackupHelper(
     }
 
     /**
-     * 分享备份到另一台设备：读取本地 SQLite 快照 → Base64 JSON 信封 → 系统文本分享面板。
-     * 无备份时静默跳过。
+     * 导出前封存：读取本地 SQLite 快照 → 信封 v2（随机 DEK + password/recovery 双槽）。
+     *
+     * 只封不发。恢复码必须先由界面展示、并由用户确认已抄写，才能进入系统分享面板：
+     * 一旦把两步合并，用户完全可能在没记下恢复码的情况下就把文件发出去，而忘记家长密码时
+     * 那是唯一的出路。
      */
-    fun shareBackup(): Result<ShareResult> = runCatching {
+    internal fun sealBackup(parentPassword: String?): Result<SealedBackup> = runCatching {
         check(fs.exists(backupPath)) { "暂无可导出的备份" }
         val bytes = fs.read(backupPath) { readByteArray() }
-        val envelope = DbBackupEnvelope(
-            type = "hstudy_db_backup",
-            version = 1,
-            data = bytes.toByteString().base64(),
-        )
+        try {
+            BackupEnvelopeCodec.seal(bytes, parentPassword)
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    /** 用户确认抄写好恢复码之后才调用。文件名沿用 v1，跨版本保持一致。 */
+    internal fun shareSealed(sealed: SealedBackup): Result<ShareResult> = runCatching {
         Platform.fileSharer.shareTextFile(
             fileName = "hstudy_backup.json",
-            content = json.encodeToString(envelope),
-            mimeType = "application/json"
+            content = sealed.json,
+            mimeType = "application/json",
         )
     }
 
-    /** 打开文件选择器并等待持久化请求结果；成功后调用 [restore] 安装。 */
-    suspend fun importBackup(): Result<Unit> = withContext(ioDispatcher) {
+    /** 打开文件选择器并取回文本内容；是否还需要口令由 [requiresSecret] 判定。 */
+    suspend fun pickBackupText(): Result<String> = withContext(ioDispatcher) {
         val requestId = Platform.fileSharer.pickTextFile()
         if (requestId.isEmpty()) {
-            return@withContext Result.failure(Exception("文件选择器不可用"))
+            Result.failure(Exception("文件选择器不可用"))
+        } else {
+            val text = Platform.fileSharer.observePickedText(requestId).first()
+            if (text == null) Result.failure(Exception("未选择文件")) else Result.success(text)
         }
-        val text = Platform.fileSharer.observePickedText(requestId).first()
-        if (text == null) Result.failure(Exception("未选择文件")) else importBackup(text)
     }
 
-    /** 纯文本入口，便于在真实文件/SQLite 测试中绕过系统文件选择器。 */
-    internal fun importBackup(text: String): Result<Unit> = runCatching {
-        val envelope = json.decodeFromString<DbBackupEnvelope>(text)
-        if (envelope.type != "hstudy_db_backup" || envelope.version != 1) {
-            throw IOException("不是有效的备份信封")
+    /** v2 信封必须带口令；v1 明文信封不需要。用于决定导入时要不要弹口令输入。 */
+    fun requiresSecret(text: String): Boolean = BackupEnvelopeCodec.availableSchemes(text).isNotEmpty()
+
+    /** 纯文本入口，便于在真实文件系统测试中绕过系统文件选择器。 */
+    internal fun importBackup(text: String, secret: String? = null): Result<BackupImportOutcome> = runCatching {
+        val opened = BackupEnvelopeCodec.open(text, secret)
+        val bytes = when (opened) {
+            is OpenOutcome.Encrypted -> opened.dbBytes
+            is OpenOutcome.LegacyPlaintext -> opened.dbBytes
+            // 两种失败对外同一措辞：能区分「口令错」和「文件被改」就等于给了离线校验 oracle。
+            is OpenOutcome.WrongSecret -> throw IOException("需要正确的家长密码或恢复码")
+            is OpenOutcome.Malformed -> throw IOException("不是有效的备份文件")
         }
-        val bytes = envelope.data?.decodeBase64() ?: throw IOException("备份内容损坏")
         val staged = uniqueSibling(".import.tmp")
         try {
-            fs.write(staged) { write(bytes.toByteArray()) }
+            fs.write(staged) { write(bytes) }
             if (!validator.validate(staged)) {
                 throw IOException("备份内容不是有效的 SQLite 数据库")
             }
             fs.atomicMove(staged, backupPath)
+            BackupImportOutcome(legacyPlaintext = opened is OpenOutcome.LegacyPlaintext)
         } catch (error: Exception) {
             deleteQuietly(staged)?.let(error::addSuppressed)
             throw error
+        } finally {
+            bytes.fill(0)
         }
-        Unit
     }
 
     private fun rollback(
@@ -241,14 +256,6 @@ class BackupHelper(
 
     private fun String.sqlLiteral(): String = replace("'", "''")
 
-    /** Base64 备份信封（仅用于跨设备传输；本地备份文件仍为原始 SQLite 快照）。 */
-    @Serializable
-    private data class DbBackupEnvelope(
-        val type: String? = null,
-        val version: Int? = null,
-        val data: String? = null,
-    )
-
     companion object {
         private const val DB_NAME = "hstudy_db"
         private const val BACKUP_FILE_NAME = "hstudy_backup.db"
@@ -265,9 +272,17 @@ class BackupHelper(
 
         suspend fun restore(): Result<Unit> = invoke().restore()
 
-        fun shareBackup(): Result<ShareResult> = invoke().shareBackup()
+        internal fun sealBackup(parentPassword: String?): Result<SealedBackup> =
+            invoke().sealBackup(parentPassword)
 
-        suspend fun importBackup(): Result<Unit> = invoke().importBackup()
+        internal fun shareSealed(sealed: SealedBackup): Result<ShareResult> = invoke().shareSealed(sealed)
+
+        fun requiresSecret(text: String): Boolean = invoke().requiresSecret(text)
+
+        suspend fun pickBackupText(): Result<String> = invoke().pickBackupText()
+
+        internal fun importBackup(text: String, secret: String?): Result<BackupImportOutcome> =
+            invoke().importBackup(text, secret)
 
         internal fun productionLiveDbPath(): Path =
             Platform.dataDir.toPath() / "databases" / DB_NAME
@@ -276,3 +291,9 @@ class BackupHelper(
             Platform.filesDir.toPath() / BACKUP_FILE_NAME
     }
 }
+
+/**
+ * 导入成功后的回执。[legacyPlaintext] 为真表示这份备份是 v1 明文：数据已经装好，但界面必须提示
+ * 重新导出，否则用户会以为自己手上已经是一份加密备份。
+ */
+class BackupImportOutcome(val legacyPlaintext: Boolean)

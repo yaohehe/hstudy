@@ -225,6 +225,12 @@ private val SETTINGS_STATIC_DIFFERS_FIELDS = setOf(
     "backupCardTitle", "backupNote", "backupButton", "exportBackupButton", "importBackupButton",
     "backupRunningLabel", "restoreButton",
     "backupSuccessMessage", "restoreDialogTitle", "restoreDialogNote", "restoreConfirmButton",
+    // v3.3.5 P0-2 备份加密对话框
+    "exportSecretDialogTitle", "exportSecretDialogNote",
+    "importSecretDialogTitle", "importSecretDialogNote",
+    "secretInputLabel", "secretEmptyError",
+    "recoveryCodeDialogTitle", "recoveryCodeDialogNote",
+    "recoveryCodeConfirmButton", "legacyBackupImportedWarning",
     "restoreSuccessMessage", "restartAppNote",
     // 手动文件同步
     "remoteControlTitle", "remoteControlNote", "howToTitle", "pushStepNote", "viewStepNote",

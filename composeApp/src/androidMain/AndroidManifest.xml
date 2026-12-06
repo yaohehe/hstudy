@@ -21,9 +21,14 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
+    <!-- P0-2：allowBackup=false。开启时整份 filesDir（含未加密的 hstudy_backup.db 快照）与
+         DataStore 会进云备份/ADB 恢复，构成与导出信封无关的第二条孩子数据外泄路径。
+         代价是换机不再自动恢复本应用数据，改由加密备份文件迁移；发布说明必须写明。
+         注释必须留在标签外：XML 不允许在 <application> 的属性列表中间插入注释，
+         放进去会让 processDebugMainManifest 直接以解析失败收场。 -->
     <application
         android:name=".HStudyApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"

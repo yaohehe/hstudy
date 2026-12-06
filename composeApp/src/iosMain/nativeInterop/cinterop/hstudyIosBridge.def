@@ -3,6 +3,8 @@ language = Objective-C
 headers = Foundation/Foundation.h
 ---
 #import <Foundation/Foundation.h>
+#import <string.h>  // memcpy：HStudyDeriveParentPasswordKey 拷出派生密钥
+#import <CommonCrypto/CommonCryptor.h>
 #import <CommonCrypto/CommonKeyDerivation.h>
 #import <CommonCrypto/CommonRandom.h>
 
@@ -35,6 +37,221 @@ static inline void HStudyUsePageSheetPresentation(NSObject *viewController) {
     [viewController setValue:@(1) forKey:@"modalPresentationStyle"];
 }
 
+// 备份加密原语（P0-2）：全部走 CommonCrypto，不引 CryptoKit/Swift 桥。
+// 约定与 Kotlin 侧 commonMain/security/BackupCrypto.kt 一致：
+// key 32B、iv 12B、tag 16B；PBKDF2 的 secret 由 Kotlin 先按 UTF-8 编成 NSData，桥只管字节。
+//
+// ⚠ 本文件在 Windows 上无法编译验证（K/N 工具链只在 macOS CI），语义需 CI 的 iOS 腿用同一批
+//   known-answer 向量证实；下面的失败分支都会返回 nil，不会静默产出错误密文。
+static const NSUInteger kHStudyGcmKeyLength = 32;
+static const NSUInteger kHStudyGcmIvLength = 12;
+static const NSUInteger kHStudyGcmTagLength = 16;
+static const NSUInteger kHStudyMaxDerivedKeyLength = 64;
+
+// volatile 写：避免编译器把「清零敏感缓冲」当成死代码优化掉。
+static inline void HStudyZeroBytes(void *buffer, size_t length) {
+    volatile uint8_t *bytes = (volatile uint8_t *)buffer;
+    for (size_t index = 0; index < length; index++) {
+        bytes[index] = 0;
+    }
+}
+
+static inline BOOL HStudyConstantTimeEqualBytes(const uint8_t *left, const uint8_t *right, NSUInteger length) {
+    volatile uint8_t difference = 0;
+    for (NSUInteger index = 0; index < length; index++) {
+        difference |= left[index] ^ right[index];
+    }
+    return difference == 0;
+}
+
+static inline NSData * _Nullable HStudyRandomBytes(NSUInteger length) {
+    if (length == 0) {
+        return nil;
+    }
+    NSMutableData *data = [NSMutableData dataWithLength:length];
+    if (CCRandomGenerateBytes(data.mutableBytes, length) != kCCSuccess) {
+        return nil;
+    }
+    return data;
+}
+
+static inline NSData * _Nullable HStudyPbkdf2Sha256(
+    NSData *secret,
+    NSData *salt,
+    uint32_t iterations,
+    NSUInteger keyLength
+) {
+    if (salt.length == 0 || iterations == 0 || keyLength == 0 || keyLength > kHStudyMaxDerivedKeyLength) {
+        return nil;
+    }
+
+    // CommonCrypto 要求非空指针；长度为 0 时用占位字节，KDF 只看长度不看内容。
+    static const uint8_t placeholder = 0;
+    const uint8_t *secretBytes = (secret != nil && secret.length > 0) ? secret.bytes : &placeholder;
+    NSUInteger secretLength = secret != nil ? secret.length : 0;
+
+    uint8_t derived[kHStudyMaxDerivedKeyLength];
+    CCStatus status = CCKeyDerivationPBKDF(
+        kCCPBKDF2,
+        (const char *)secretBytes,
+        secretLength,
+        salt.bytes,
+        salt.length,
+        kCCPRFHmacAlgSHA256,
+        iterations,
+        derived,
+        keyLength
+    );
+    NSData *result = status == kCCSuccess ? [NSData dataWithBytes:derived length:keyLength] : nil;
+    HStudyZeroBytes(derived, sizeof(derived));
+    return result;
+}
+
+// 返回 ct||tag 单块 NSData：NSData ** 形态的 out 参数在 cinterop 里绑定不稳定，拼接只存在于本桥内部，
+// Kotlin 侧立刻按最后 16 字节切回 ciphertext/tag，绝不把拼接形态交给上层。
+static inline NSData * _Nullable HStudyAesGcmEncrypt(
+    NSData *key,
+    NSData *iv,
+    NSData *aad,
+    NSData *plaintext
+) {
+    if (key.length != kHStudyGcmKeyLength || iv.length != kHStudyGcmIvLength) {
+        return nil;
+    }
+
+    CCCryptorRef cryptor = NULL;
+    // GCM 的 padding 形参必须传 kCCOptionPKCS7Padding（流式 AEAD 实际不分块），传 kCCNoPadding 直接 kCCParamError。
+    CCCryptorStatus status = CCCryptorCreateWithMode(
+        kCCEncrypt,
+        kCCModeGCM,
+        kCCAlgorithmAES,
+        kCCOptionPKCS7Padding,
+        key.bytes,
+        key.length,
+        iv.bytes,
+        iv.length,
+        NULL,
+        0,
+        &cryptor
+    );
+    if (status != kCCSuccess) {
+        return nil;
+    }
+
+    static const uint8_t placeholder = 0;
+    size_t moved = 0;
+    if (aad.length > 0) {
+        // AAD 必须先于明文喂入（GCM 顺序）；输出缓冲给 NULL 是 CommonCrypto 的 AAD 写法。
+        status = CCCryptorUpdate(cryptor, aad.bytes, aad.length, NULL, 0, &moved);
+    }
+
+    NSMutableData *cipher = [NSMutableData dataWithLength:(plaintext.length > 0 ? plaintext.length : 1)];
+    if (status == kCCSuccess) {
+        const uint8_t *plainBytes = plaintext.length > 0 ? plaintext.bytes : &placeholder;
+        status = CCCryptorUpdate(
+            cryptor,
+            plainBytes,
+            plaintext.length,
+            cipher.mutableBytes,
+            cipher.length,
+            &moved
+        );
+    }
+
+    uint8_t tag[kHStudyGcmTagLength];
+    size_t tagMoved = 0;
+    if (status == kCCSuccess) {
+        status = CCCryptorFinal(cryptor, tag, sizeof(tag), &tagMoved);
+    }
+    CCCryptorRelease(cryptor);
+
+    if (status != kCCSuccess || moved != plaintext.length || tagMoved != kHStudyGcmTagLength) {
+        HStudyZeroBytes(cipher.mutableBytes, cipher.length);
+        HStudyZeroBytes(tag, sizeof(tag));
+        return nil;
+    }
+
+    cipher.length = moved;
+    [cipher appendBytes:tag length:kHStudyGcmTagLength];
+    HStudyZeroBytes(tag, sizeof(tag));
+    return cipher;
+}
+
+static inline NSData * _Nullable HStudyAesGcmDecrypt(
+    NSData *key,
+    NSData *iv,
+    NSData *aad,
+    NSData *ciphertext,
+    NSData *tag
+) {
+    if (key.length != kHStudyGcmKeyLength ||
+        iv.length != kHStudyGcmIvLength ||
+        tag.length != kHStudyGcmTagLength) {
+        return nil;
+    }
+
+    CCCryptorRef cryptor = NULL;
+    CCCryptorStatus status = CCCryptorCreateWithMode(
+        kCCDecrypt,
+        kCCModeGCM,
+        kCCAlgorithmAES,
+        kCCOptionPKCS7Padding,
+        key.bytes,
+        key.length,
+        iv.bytes,
+        iv.length,
+        NULL,
+        0,
+        &cryptor
+    );
+    if (status != kCCSuccess) {
+        return nil;
+    }
+
+    static const uint8_t placeholder = 0;
+    size_t moved = 0;
+    if (aad.length > 0) {
+        status = CCCryptorUpdate(cryptor, aad.bytes, aad.length, NULL, 0, &moved);
+    }
+
+    NSMutableData *plain = [NSMutableData dataWithLength:(ciphertext.length > 0 ? ciphertext.length : 1)];
+    if (status == kCCSuccess) {
+        const uint8_t *cipherBytes = ciphertext.length > 0 ? ciphertext.bytes : &placeholder;
+        status = CCCryptorUpdate(
+            cryptor,
+            cipherBytes,
+            ciphertext.length,
+            plain.mutableBytes,
+            plain.length,
+            &moved
+        );
+    }
+
+    // 取「本端算出的 tag」再自己比较，而不是把期望 tag 喂给解密器：kCCSetGCMTag 一类选项
+    // 在不同 SDK 上的可见性与行为不一致（设计决策，见 .verify-v334/p0-2/plan.md）。
+    uint8_t computedTag[kHStudyGcmTagLength];
+    size_t computedLength = 0;
+    if (status == kCCSuccess) {
+        status = CCCryptorFinal(cryptor, computedTag, sizeof(computedTag), &computedLength);
+    }
+    CCCryptorRelease(cryptor);
+
+    BOOL authenticated = status == kCCSuccess &&
+        moved == ciphertext.length &&
+        computedLength == kHStudyGcmTagLength &&
+        HStudyConstantTimeEqualBytes(computedTag, (const uint8_t *)tag.bytes, kHStudyGcmTagLength);
+    HStudyZeroBytes(computedTag, sizeof(computedTag));
+
+    if (!authenticated) {
+        // 明文可能已经解出来了：清零后返回 nil，AEAD 认证不过就不把明文交给上层。
+        HStudyZeroBytes(plain.mutableBytes, plain.length);
+        return nil;
+    }
+
+    plain.length = moved;
+    return plain;
+}
+
 // 家长密码：cinterop 只消费头文件，因此实现保留为 static inline，由生成的绑定桩携带；
 // PBKDF2 与安全随机盐都在 CommonCrypto 侧完成。编码格式固定为
 // pbkdf2-sha256$600000$<base64 salt>$<base64 hash>。
@@ -51,27 +268,22 @@ static inline BOOL HStudyDeriveParentPasswordKey(
         return NO;
     }
 
-    static const uint8_t emptyByte = 0;
-    const uint8_t *passwordBytes = password.length > 0 ? password.bytes : &emptyByte;
-    return CCKeyDerivationPBKDF(
-        kCCPBKDF2,
-        (const char *)passwordBytes,
-        password.length,
-        salt.bytes,
-        salt.length,
-        kCCPRFHmacAlgSHA256,
+    // 单一实现：自身常量转调通用 KDF，避免两套 PBKDF2 参数漂移。
+    NSData *derived = HStudyPbkdf2Sha256(
+        password,
+        salt,
         kHStudyPasswordIterations,
-        derivedKey,
         kHStudyPasswordKeyLength
-    ) == kCCSuccess;
+    );
+    if (derived.length != kHStudyPasswordKeyLength) {
+        return NO;
+    }
+    memcpy(derivedKey, derived.bytes, kHStudyPasswordKeyLength);
+    return YES;
 }
 
 static inline BOOL HStudyConstantTimeEqual(const uint8_t left[32], const uint8_t right[32]) {
-    volatile uint8_t difference = 0;
-    for (NSUInteger index = 0; index < kHStudyPasswordKeyLength; index++) {
-        difference |= left[index] ^ right[index];
-    }
-    return difference == 0;
+    return HStudyConstantTimeEqualBytes(left, right, kHStudyPasswordKeyLength);
 }
 
 static inline NSString * _Nullable HStudyHashParentPassword(NSString *password) {
