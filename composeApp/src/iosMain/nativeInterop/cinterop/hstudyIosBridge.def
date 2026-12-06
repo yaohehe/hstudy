@@ -134,18 +134,24 @@ static inline NSData * _Nullable HStudyAesGcmEncrypt(
     }
 
     CCCryptorRef cryptor = NULL;
-    // GCM 的 padding 形参必须传 kCCOptionPKCS7Padding（流式 AEAD 实际不分块），传 kCCNoPadding 直接 kCCParamError。
+    // CCCryptorCreateWithMode 是 12 参且形参顺序反直觉：**iv 在 key 之前，且没有 ivLength 参数**
+    // （GCM 固定按 12 字节 IV 取，长度由调用方自证）。签名：
+    //   op, mode, alg, padding, iv, key, keyLength, tweak, dataUnitLength, algsyms,
+    //   firstBlockSecuritYPaddingLength, &cryptorRef
+    // 上一版按 (key, keyLength, iv, ivLength) 传，编译器直接报 "too few arguments, expected 12, have 11"。
+    // GCM 的 padding 形参必须传 kCCOptionPKCS7Padding（流式 AEAD 实际不分块），传 kCCNoPadding 会 kCCParamError。
     CCCryptorStatus status = CCCryptorCreateWithMode(
         kCCEncrypt,
         KHSTUDY_GCM_MODE,
         kCCAlgorithmAES,
         kCCOptionPKCS7Padding,
+        iv.bytes,
         key.bytes,
         key.length,
-        iv.bytes,
-        iv.length,
-        NULL,
-        0,
+        NULL,  /* tweak: 仅 LRAES 用 */
+        0,     /* dataUnitLength: 仅 LRAES 用 */
+        0,     /* algsyms: 仅 FileVault/LRAES 用 */
+        0,     /* firstBlockSecuritYPaddingLength */
         &cryptor
     );
     if (status != kCCSuccess) {
@@ -205,16 +211,18 @@ static inline NSData * _Nullable HStudyAesGcmDecrypt(
     }
 
     CCCryptorRef cryptor = NULL;
+    // 与加密侧同一 12 参签名：iv 在前、无 ivLength。
     CCCryptorStatus status = CCCryptorCreateWithMode(
         kCCDecrypt,
         KHSTUDY_GCM_MODE,
         kCCAlgorithmAES,
         kCCOptionPKCS7Padding,
+        iv.bytes,
         key.bytes,
         key.length,
-        iv.bytes,
-        iv.length,
         NULL,
+        0,
+        0,
         0,
         &cryptor
     );
