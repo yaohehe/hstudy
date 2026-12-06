@@ -99,6 +99,25 @@ CASES = [
         "val t = System.currentTimeMillis()",
         ("JVM System.*",),
     ),
+    # --- JDK Map default methods, proved reachable by CI step 9 on head 01f1cfb ---
+    (
+        "MutableMap.putIfAbsent in commonTest (the DailyTaskSnapshotWriterTest leak)",
+        "commonTest",
+        "class F { val rows = mutableMapOf<String, Int>()\n    fun add(k: String, v: Int) { rows.putIfAbsent(k, v) } }",
+        ("MutableMap.putIfAbsent",),
+    ),
+    (
+        "MutableMap.computeIfAbsent in commonMain",
+        "commonMain",
+        "val m = mutableMapOf<String, Int>()\nfun g(k: String) = m.computeIfAbsent(k) { 0 }",
+        ("MutableMap.computeIfAbsent",),
+    ),
+    (
+        "Result.getOrDefault is a common API and must not fire",
+        "commonMain",
+        "val v = runCatching { 1 }.getOrDefault(0)",
+        None,
+    ),
     (
         "System.exit call",
         "iosMain",

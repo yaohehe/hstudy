@@ -243,7 +243,7 @@ class NavigationRouteCoverageTest {
             }
             i++
         }
-        return String(masked)
+        return masked.concatToString()
     }
 
     /** Match only a real equality/prefix branch, never a route reference in prose or data. */

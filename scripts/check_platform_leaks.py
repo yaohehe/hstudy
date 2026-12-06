@@ -53,6 +53,13 @@ JVM_ONLY_PATTERNS = [
      re.compile(r"\b(?:Integer|Long|Short|Double|Float|Boolean)\."
                 r"(?:parseInt|parseLong|parseFloat|parseDouble|parseBoolean|valueOf)\b")),
     ("java.lang.String.format (not in common stdlib)", re.compile(r"\bString\.format\b")),
+    # JDK Map default methods: CI step 9 (iosSimulatorArm64Test) proved `rows.putIfAbsent(...)`
+    # compiles on JVM and fails on Kotlin/Native. Deliberately narrow — `Result.getOrDefault` and
+    # `Iterable.forEach` are *common* APIs already used in this tree, so any wider map-method
+    # pattern would fire on correct code and the gate would get switched off (see handoff §37).
+    ("MutableMap.putIfAbsent (JVM default method, absent in common)", re.compile(r"\.putIfAbsent\(")),
+    ("MutableMap.computeIfAbsent (JVM default method, absent in common)", re.compile(r"\.computeIfAbsent\(")),
+    ("MutableMap.computeIfPresent (JVM default method, absent in common)", re.compile(r"\.computeIfPresent\(")),
     ("java.lang.Runtime", re.compile(r"\bRuntime\.getRuntime")),
 ]
 
