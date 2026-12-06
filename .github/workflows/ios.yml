@@ -30,6 +30,17 @@ jobs:
         run: xcodebuild -version && xcrun simctl list runtimes | grep -i ios || true
       - name: Compile Kotlin for all iOS targets
         run: ./gradlew :composeApp:compileKotlinIosX64 :composeApp:compileKotlinIosArm64 :composeApp:compileKotlinIosSimulatorArm64 --no-daemon --stacktrace
+      - name: Run Kotlin tests on Kotlin/Native (iosSimulatorArm64)
+        # 没有这一步，CI 的 iOS 腿只编译：密码学 known-answer 向量在 Android/JVM 上跑过，
+        # 在 CommonCrypto 上从未执行过，"iOS 侧已验证"就是空话。K/N 的 iOS 模拟器测试是宿主二进制，
+        # 不需要启动模拟器，因此代价只是一次 link。
+        # 它同时会把藏在 cinterop 中止后面的 iosMain 编译错误一次性摊开。
+        run: ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HStudy-ios-kotlin-test-results
+          path: composeApp/build/test-results/iosSimulatorArm64Test/
       - name: Build Kotlin framework for iOS Simulator
         # gradle.properties 里 kotlin.native.toolchain.enabled=false：
         # 走 legacy 的 ~/.konan 工具链，避免 kspKotlinIos* 以 in-process 方式加载
