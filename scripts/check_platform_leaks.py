@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""commonMain/iosMain 平台泄漏静态闸门（v3.3.4）。
+"""commonMain/commonTest/iosMain 平台泄漏静态闸门（v3.3.4）。
 
 教义与 i18n/analytics 闸门一致：恒红的闸门不会被读，所以这道闸门必须恒绿且阻塞。
 背景：v3.3.4 整改期间，commonMain 写进过 JVM-only 符号（``Throwable.stackTrace``、
@@ -17,6 +17,9 @@ Kotlin/Native 编译能抓到，而 PR 上 iOS 腿两次因容量取消未验证
 - ``androidx.*`` 不拦（Compose/Room 多平台产物就在 commonMain 里）。
 - ``platform.darwin.NSObject`` 不拦：本项目子类化绑定不可用（已改走 Swift delegate），
   但 iosMain 现存三处合法引用，编译可行性以 K/N CI 为准，文本闸门无权断言。
+- ``commonTest`` 与 ``commonMain`` 同规则：它同样被每个 target 编译，而 v3.3.4 修 ``Throwable.stackTrace``
+  那一轮，泄漏同时存在于 commonMain 实现和 commonTest 夹具（``stackTrace = arrayOf(...)``）里；
+  只看 commonMain 的闸门当时会在夹具仍在树中时打印 OK。
 """
 import io
 import os
@@ -63,12 +66,17 @@ IOS_MAIN_PATTERNS = [
      re.compile(r"\bUIAccessibility\.")),
 ]
 
-COMMON_MAIN_ONLY_PATTERNS = [
-    ("android.* import in commonMain (will not compile on iOS)", re.compile(r"\bandroid\.")),
+COMMON_SOURCE_SET_ONLY_PATTERNS = [
+    ("android.* reference in a common source set (will not compile on iOS)", re.compile(r"\bandroid\.")),
 ]
 
 SOURCE_SETS = {
-    "commonMain": JVM_ONLY_PATTERNS + COMMON_MAIN_ONLY_PATTERNS,
+    "commonMain": JVM_ONLY_PATTERNS + COMMON_SOURCE_SET_ONLY_PATTERNS,
+    # commonTest is compiled by every target as well, so it takes the same rules. The gap was real:
+    # the round that removed `Throwable.stackTrace` from commonMain also had to rewrite a commonTest
+    # fixture doing `stackTrace = arrayOf(...)`, and a gate blind to this source set prints OK while
+    # that exact line sits in the tree.
+    "commonTest": JVM_ONLY_PATTERNS + COMMON_SOURCE_SET_ONLY_PATTERNS,
     "iosMain": JVM_ONLY_PATTERNS + IOS_MAIN_PATTERNS,
 }
 
@@ -188,7 +196,7 @@ def main():
         for finding in total_findings:
             print("  " + finding)
         return 1
-    print("OK: no commonMain/iosMain platform leaks found")
+    print("OK: no %s platform leaks found" % "/".join(sorted(SOURCE_SETS)))
     return 0
 
 
