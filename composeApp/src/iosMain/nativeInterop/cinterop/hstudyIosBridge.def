@@ -8,6 +8,20 @@ headers = Foundation/Foundation.h
 #import <CommonCrypto/CommonKeyDerivation.h>
 #import <CommonCrypto/CommonRandom.h>
 
+// 公共 iPhoneOS SDK 的 CCMode 枚举里没有 kCCModeGCM（CI 实测报
+// "use of undeclared identifier 'kCCModeGCM'"，而 CCCryptorCreateWithMode 等其余符号都能解析，
+// 说明头文件本身是可见的，缺的是这个成员）。优先引 CommonCrypto 的 SPI 头以拿到权威定义；
+// 只有该头不存在时才退到字面值 11（CCMode 里 GCM 紧随 CCM 之后）。
+// 不猜数字优先于少写一行：值错的话 CCCryptorCreateWithMode 会返回错误 → 本桥返回 nil →
+// CI 的 iosSimulatorArm64Test 里那条 known-answer 直接变红，而不是静默产出错误密文。
+// 注意：引 SPI 头属于私有 API，若将来上 App Store 需改走 CryptoKit 委托方案。
+#if __has_include(<CommonCrypto/CommonCryptorSPI.h>)
+#import <CommonCrypto/CommonCryptorSPI.h>
+#define KHSTUDY_GCM_MODE kCCModeGCM
+#else
+#define KHSTUDY_GCM_MODE ((CCMode)11)
+#endif
+
 NS_ASSUME_NONNULL_BEGIN
 
 // 只索引 Foundation：Xcode 26.5 模拟器 SDK 的 UIKit 伞头文件里
@@ -123,7 +137,7 @@ static inline NSData * _Nullable HStudyAesGcmEncrypt(
     // GCM 的 padding 形参必须传 kCCOptionPKCS7Padding（流式 AEAD 实际不分块），传 kCCNoPadding 直接 kCCParamError。
     CCCryptorStatus status = CCCryptorCreateWithMode(
         kCCEncrypt,
-        kCCModeGCM,
+        KHSTUDY_GCM_MODE,
         kCCAlgorithmAES,
         kCCOptionPKCS7Padding,
         key.bytes,
@@ -193,7 +207,7 @@ static inline NSData * _Nullable HStudyAesGcmDecrypt(
     CCCryptorRef cryptor = NULL;
     CCCryptorStatus status = CCCryptorCreateWithMode(
         kCCDecrypt,
-        kCCModeGCM,
+        KHSTUDY_GCM_MODE,
         kCCAlgorithmAES,
         kCCOptionPKCS7Padding,
         key.bytes,
