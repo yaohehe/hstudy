@@ -18,6 +18,7 @@ Exit 1 = new failure, stale allowlist entry, or results that cannot be trusted (
 
 from pathlib import Path
 import argparse
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -45,7 +46,11 @@ def parse_results(results: Path) -> tuple[int, set[str], set[str]]:
         root = ET.fromstring(text)
         for case in root.iter("testcase"):
             classname = case.get("classname") or ""
-            name = case.get("name") or ""
+            # Kotlin/Native 的 JUnit XML 把目标名留在 name 属性里
+            # （如 `systemBackupIsDisabled…[iosSimulatorArm64]`）。不剥掉就和
+            # scripts/ios_known_failures.txt 里的形式永远对不上——CI 上就是这么把
+            # 42 条已登记的失败全读成「新增」的。
+            name = re.sub(r"\[[^\]]*\]$", "", case.get("name") or "")
             case_id = f"{classname}.{name}"
             total += 1
             if case.find("failure") is not None or case.find("error") is not None:

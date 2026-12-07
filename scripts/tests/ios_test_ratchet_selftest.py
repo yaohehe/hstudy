@@ -21,8 +21,11 @@ XML_OK = """<?xml version="1.0" encoding="UTF-8"?>
 </testsuite>
 """
 
-CASE_PASS = '  <testcase classname="com.hstudy.app.a.B" name="{n}" time="0.1"/>'
-CASE_FAIL = '  <testcase classname="com.hstudy.app.a.B" name="{n}" time="0.1"><failure type="AssertionError">x</failure></testcase>'
+# Kotlin/Native 的 JUnit XML 在 name 属性里带目标后缀；这里刻意保留它，
+# 因为「带后缀的 XML 要能匹配不带后缀的名单」正是 CI 上踩过的那个坑。
+CASE_PASS = '  <testcase classname="com.hstudy.app.a.B" name="{n}[iosSimulatorArm64]" time="0.1"/>'
+CASE_FAIL = ('  <testcase classname="com.hstudy.app.a.B" name="{n}[iosSimulatorArm64]" '
+             'time="0.1"><failure type="AssertionError">x</failure></testcase>')
 
 
 def run(results: Path, known: Path) -> tuple[int, str]:
@@ -109,6 +112,33 @@ def main() -> int:
         failures.append("crypto tests must never be allowlisted")
     else:
         print(f"  ok  shipped allowlist has {len(ids)} ids and no crypto entries")
+
+    # 7. replay the actual CI situation: every allowlisted id failing, with the K/N
+    #    [iosSimulatorArm64] name suffix present. This is the regression that mattered -
+    #    without suffix stripping the ratchet read all 42 known failures as new and blocked
+    #    a run that should have passed.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        results = root / "results"
+        results.mkdir()
+        grouped: dict[str, list[str]] = {}
+        for case_id in ids:
+            cls, method = case_id.rsplit(".", 1)
+            grouped.setdefault(cls, []).append(method)
+        for cls, methods in grouped.items():
+            cases = "".join(
+                f'  <testcase classname="{cls}" name="{m}[iosSimulatorArm64]" time="0.1">'
+                f'<failure type="AssertionError">x</failure></testcase>' for m in methods
+            )
+            (results / f"TEST-{cls}.xml").write_text(
+                XML_OK.format(total=len(methods), failed=len(methods), cases=cases), encoding="utf-8")
+        replay_known = root / "known.txt"
+        replay_known.write_text("\n".join(ids), encoding="utf-8")
+        code, out = run(results, replay_known)
+        if code != 0:
+            failures.append(f"CI replay blocked although all {len(ids)} ids are allowlisted:\n{out}")
+        else:
+            print(f"  ok  CI replay: {len(ids)} suffixed allowlisted failures pass")
 
     print("ios_test_ratchet self-test: %d failure(s)" % len(failures))
     for failure in failures:
