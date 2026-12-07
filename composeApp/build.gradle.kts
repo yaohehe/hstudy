@@ -108,8 +108,8 @@ android {
         applicationId = "com.hstudy.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30304
-        versionName = "3.3.4"
+        versionCode = 30305
+        versionName = "3.3.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // 发布签名：keystore 与口令只经环境变量注入（CI secrets / 本地导出），绝不入库。
