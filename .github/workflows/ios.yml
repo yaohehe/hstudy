@@ -35,7 +35,14 @@ jobs:
         # 在 CommonCrypto 上从未执行过，"iOS 侧已验证"就是空话。K/N 的 iOS 模拟器测试是宿主二进制，
         # 不需要启动模拟器，因此代价只是一次 link。
         # 它同时会把藏在 cinterop 中止后面的 iosMain 编译错误一次性摊开。
-        run: ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon --stacktrace
+        run: |
+          # 42 个从未在 Kotlin/Native 上执行过的历史测试红在环境假设上（仓库相对路径、
+          # 没有 app 容器；见 scripts/ios_known_failures.txt）。因此这里让 gradle 自由失败，
+          # 由棘轮脚本来判定：新增失败阻塞、白名单里有测试已转绿也阻塞（名单只许变短）、
+          # 结果目录缺失同样阻塞——否则任务崩溃会被读成通过。
+          ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon --stacktrace \
+            || echo "gradle_exit=$?" | tee -a ios-test-status.txt
+          python3 scripts/ios_test_ratchet.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
