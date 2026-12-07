@@ -21,8 +21,13 @@ v3.3.4 及之前的导出流程把**整份数据库**读出来，base64 塞进 J
   因为 `restore()` 的"就地替换实时库"依赖它。本机数据靠应用沙箱与 `allowBackup=false` 保护，
   不靠加密。
 - **不做前向保密**：备份口令就是家长密码或恢复码，一旦泄露，该文件即可被解开。
-- **不引入新依赖**：AES-GCM 与 PBKDF2 在 Android 走 JDK（`javax.crypto`），在 iOS 走
-  CommonCrypto（沿用现有 `hstudyIosBridge.def` 的 cinterop 通道，不经 CryptoKit / Swift 桥）。
+- **不引入新依赖**：数据加密用 AES-256-CTR + HMAC-SHA256（encrypt-then-MAC），密钥派生用
+  PBKDF2-HMAC-SHA256。Android 全部走 JDK（`javax.crypto`）；iOS 走 CommonCrypto 的
+  **两个公共符号**：单块 `CCCrypt`（ECB 模式，仅当块伪随机函数用）与 `CCHmac`。
+  两者都沿用现有 `hstudyIosBridge.def` 的 cinterop 通道，不经 CryptoKit / Swift 桥。
+  计数器组装与 ETM 都在 common Kotlin 里，所以双端跑的是同一份算法代码。
+  （历史上这里一度是 AES-256-GCM：iOS 上调用能过、结果与 OpenSSL 不一致，而那些流式 AEAD
+  约定在 Windows 开发机上无从证伪。改判过程见 handoff §46-§47。）
 
 ## 信封格式
 
@@ -30,7 +35,7 @@ v3.3.4 及之前的导出流程把**整份数据库**读出来，base64 塞进 J
 {
   "type": "hstudy_db_backup",
   "version": 2,
-  "cipher": "AES-256-GCM",
+  "cipher": "AES-256-CTR+HMAC-SHA256",
   "kdf": "PBKDF2-HMAC-SHA256",
   "data": { "iv": "...", "ct": "...", "tag": "..." },
   "wrap": [
@@ -40,8 +45,11 @@ v3.3.4 及之前的导出流程把**整份数据库**读出来，base64 塞进 J
 }
 ```
 
-- 每次导出生成 32 字节随机 **DEK**，用它加密数据库字节。**DEK 不从任何口令派生。**
-- 每个 wrap 槽用各自的 KEK（`PBKDF2(口令, 槽盐, 槽迭代次数)`）把同一个 DEK 再加密一次。
+- 每次导出生成 **64 字节随机 DEK**，前 32B 做 CTR 加密、后 32B 做 HMAC 认证，两段互不复用
+  （同一密钥既加密又认证是经典事故源）。**DEK 不从任何口令派生。**
+- 每个 wrap 槽用各自的 KEK（`PBKDF2(口令, 槽盐, 槽迭代次数, 64)`，同样切成 enc||mac 两段）
+  把同一个 DEK 再封一次。
+- `iv` 是 16 字节，同时充当 CTR 的首个计数器块；`tag` 是 32 字节 HMAC-SHA256。
 - 未设置家长密码时只有 `recovery` 单槽——导出不会强迫用户先设密码。
 
 ### 为什么是双槽
@@ -58,21 +66,32 @@ v3.3.4 及之前的导出流程把**整份数据库**读出来，base64 塞进 J
 
 任何"不喂口令就能判定口令对错"的数据都是一个快速口令校验预言机：攻击者拿到信封后可以先用
 一次哈希而不是 600k 次迭代来试口令，KDF 的强度就白付了。槽位的选择由 `scheme` 名单完成，
-正确性由 GCM tag 完成。
+正确性由 HMAC 完成。
 
-### AAD 绑定
+### MAC 输入绑定（ETM）
+
+每个 MAC 覆盖：`encKey || iv || be32(len(aad)) || aad || be32(len(ct)) || ct`，其中 AAD 为
 
 - wrap 槽：`hstudy-backup:v2:wrap:<序号>:<scheme>:<iterations>:<salt>:<iv>`
 - 数据块：`hstudy-backup:v2:data:<data.iv>`
 
-由此，把 password 槽的密文搬到 recovery 槽、把 `iterations` 从 600000 改成 1 来加速爆破、
-或替换 `data.iv`，都会在认证阶段失败。失败措辞刻意统一：能区分"口令错"和"文件被改"
-就等于给出一个校验 oracle。
+由此：把 password 槽的密文搬到 recovery 槽、替换 `data.iv`、翻转密文任意 1 bit，MAC 都会失败；
+两个长度前缀保证 aad/ct 的字段边界唯一（裸拼接会让 `(aad=AB, ct=C)` 与 `(aad=A, ct=BC)` 算出同一 tag）。
 
-归因要说准，别把防线记错地方：**拦住"下调迭代次数"的真实机制是 KEK 本身随 `iterations` 变化**
-（它是 PBKDF2 的输入），AAD 里再写一遍 `iterations` 只是冗余的第二层。若日后有人精简 AAD 而以为
-保护仍在，那是错的——真正的保护在 KDF 输入里。`swappingWrapSlotsIsRejectedByAadBinding` 一例
-经变异检验确认非空跑（把 AAD 换成常量串后，恰好该例变红）。
+`encKey` 也在 MAC 输入里，这是红测逼出来的设计改进而非多余保险：纯 encrypt-then-MAC 只认证密文，
+**不认证"用哪把密钥解"**。若 encKey 与 macKey 被拆错来源，验签会通过而 CTR 解出垃圾明文，错误要一路
+漂到 SQLite 校验器才炸，现场毫无信息量。绑定后任何密钥不匹配统一表现为 `null`。
+
+两个必须记住的顺序/归因事实：
+
+1. **先验 MAC、后解 CTR**。CTR 只是 XOR，先解密就等于把未认证明文留在内存里——这是把 ETM 写反的
+   经典方式。
+2. 拦住"把 `iterations` 从 600000 调成 1 来加速爆破"的真实机制是 **KEK 随 `iterations` 变化**
+   （它是 PBKDF2 的输入），MAC 输入里再写一遍只是冗余第二层。日后精简 MAC 输入时别把防线记错地方。
+   `swappingWrapSlotsIsRejectedByAadBinding` 一例经变异检验确认非空跑（把 MAC 输入换成常量串后，
+   恰好该例变红）。
+
+失败措辞刻意统一：能区分"口令错"和"文件被改"就等于给出一个离线校验 oracle。
 
 ## 恢复码
 
@@ -96,12 +115,16 @@ v3.3.4 已发布，用户手上可能已有 v1 文件，因此 v1 **继续可读
 
 ## 验证状态
 
-- 密码原语：Android 侧以 OpenSSL 生成的 known-answer 向量在 JVM 实测通过
-  （`BackupCryptoTest`，向量由 `scripts/gen_backup_crypto_kat.mjs` 生成，含 NIST SP 800-38D
-  Case 13/14 锚点断言）。向量**必须由实现生成**，不得凭记忆默写。
-- 信封契约：17 例，覆盖双槽往返、错口令、篡改、槽位对调、迭代下调、v1 兼容、恢复码噪声、
-  明文与口令不得出现在信封文本里。
-- 接线：8 例（导出产物不可读、导入必须过口令、解密成功但校验器拒绝时仍不得安装）。
-- **iOS 腿尚未证实**：本机是 Windows，无 Kotlin/Native 工具链，且 `iosMain` 此前没有任何
-  NSData 字节转换先例可参照。`BackupCrypto.ios.kt` 与 `.def` 里的 CommonCrypto 调用只能由
-  macOS CI 用同一批 KAT 证实或证伪。所有失败分支都返回 nil，不会静默产出错误密文。
+- 向量来源：known-answer 全部由 `scripts/gen_backup_crypto_kat.mjs`（Node v24 / OpenSSL）生成，
+  **不得凭记忆默写**——本任务里一个默写的 NIST tag 就是错的。背书链有三条独立关系：
+  ECB 首例由 NIST SP 800-38D §C.3 Case 14（明文全零 ⇒ 密文即首个密钥流块）反推；
+  CTR 由脚本自己从 ECB 拼出的计数器与 Node 原生 `aes-256-ctr` 逐字节对撞（含计数器近回绕用例）；
+  HMAC 与 PBKDF2 的 c=1 定义式互校。
+- Android/JVM：496 例通过，其中原语 25、信封 17、接线 8、manifest 1。
+- **iOS/Kotlin/Native：已证实。** CI run 47855814037（head `bd4b09b`）第一次让 commonTest 在
+  Kotlin/Native 上真正执行：489 例跑完、42 例失败，**`com.hstudy.app.security` 无一失败**——
+  即单块 AES、HMAC、PBKDF2 与整个 ETM 信封在 CommonCrypto 与 JVM/OpenSSL 之间逐字节一致。
+  这一步的存在本身是修正：此前 iOS 腿只编译不测试，"iOS 已验证"没有证据支撑。
+- 其余 42 例 iOS 失败是**从未被测过的历史测试**在环境假设上现形（读仓库相对路径、需要 app 数据
+  目录），由 `scripts/ios_test_ratchet.py` 棘轮管理：新增失败阻塞、白名单里有测试转绿也阻塞
+  （名单只许变短）、结果目录缺失同样阻塞。它们是"未测"，不是"已知良好"。
