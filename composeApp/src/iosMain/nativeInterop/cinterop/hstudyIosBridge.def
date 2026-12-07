@@ -5,21 +5,10 @@ headers = Foundation/Foundation.h
 #import <Foundation/Foundation.h>
 #import <string.h>  // memcpy：HStudyDeriveParentPasswordKey 拷出派生密钥
 #import <CommonCrypto/CommonCryptor.h>
+#import <CommonCrypto/CommonHMAC.h>
 #import <CommonCrypto/CommonKeyDerivation.h>
 #import <CommonCrypto/CommonRandom.h>
 
-// 公共 iPhoneOS SDK 的 CCMode 枚举里没有 kCCModeGCM（CI 实测报
-// "use of undeclared identifier 'kCCModeGCM'"，而 CCCryptorCreateWithMode 等其余符号都能解析，
-// 说明头文件本身是可见的，缺的是这个成员）。优先引 CommonCrypto 的 SPI 头以拿到权威定义；
-// 只有该头不存在时才退到字面值 11（CCMode 里 GCM 紧随 CCM 之后）。
-// 不猜数字优先于少写一行：值错的话 CCCryptorCreateWithMode 会返回错误 → 本桥返回 nil →
-// CI 的 iosSimulatorArm64Test 里那条 known-answer 直接变红，而不是静默产出错误密文。
-// 注意：引 SPI 头属于私有 API，若将来上 App Store 需改走 CryptoKit 委托方案。
-#if __has_include(<CommonCrypto/CommonCryptorSPI.h>)
-#import <CommonCrypto/CommonCryptorSPI.h>
-#define KHSTUDY_GCM_MODE kCCModeGCM
-#else
-#define KHSTUDY_GCM_MODE ((CCMode)11)
 #endif
 
 NS_ASSUME_NONNULL_BEGIN
@@ -51,15 +40,18 @@ static inline void HStudyUsePageSheetPresentation(NSObject *viewController) {
     [viewController setValue:@(1) forKey:@"modalPresentationStyle"];
 }
 
-// 备份加密原语（P0-2）：全部走 CommonCrypto，不引 CryptoKit/Swift 桥。
+// 备份加密原语（P0-2）：全部走 CommonCrypto 的公共符号，不引 CryptoKit/Swift 桥，
+// 也不碰 SPI 私有头——上一轮为 GCM 引 SPI 的写法虽然编译过了，但运行时语义与 OpenSSL 不符，
+// 而这些约定我在 Windows 上无从证伪。现在平台侧只需「单块 AES」与「HMAC」两件事。
 // 约定与 Kotlin 侧 commonMain/security/BackupCrypto.kt 一致：
-// key 32B、iv 12B、tag 16B；PBKDF2 的 secret 由 Kotlin 先按 UTF-8 编成 NSData，桥只管字节。
+// key 32B、block/iv 16B、HMAC tag 32B、派生输出最多 64B（enc||mac 两段）；
+// PBKDF2 的 secret 由 Kotlin 先按 UTF-8 编成 NSData，桥只管字节。
 //
-// ⚠ 本文件在 Windows 上无法编译验证（K/N 工具链只在 macOS CI），语义需 CI 的 iOS 腿用同一批
-//   known-answer 向量证实；下面的失败分支都会返回 nil，不会静默产出错误密文。
-static const NSUInteger kHStudyGcmKeyLength = 32;
-static const NSUInteger kHStudyGcmIvLength = 12;
-static const NSUInteger kHStudyGcmTagLength = 16;
+// ⚠ 本文件在 Windows 上无法编译验证（K/N 工具链只在 macOS CI），但语义面已缩到最小，
+//   且由 CI 的 iosSimulatorArm64Test 用同一批 known-answer 向量证伪；失败分支一律返回 nil。
+static const NSUInteger kHStudyAesKeyLength = 32;
+static const NSUInteger kHStudyAesBlockLength = 16;
+static const NSUInteger kHStudyHmacTagLength = 32;
 static const NSUInteger kHStudyMaxDerivedKeyLength = 64;
 
 // volatile 写：避免编译器把「清零敏感缓冲」当成死代码优化掉。
@@ -121,157 +113,58 @@ static inline NSData * _Nullable HStudyPbkdf2Sha256(
     return result;
 }
 
-// 返回 ct||tag 单块 NSData：NSData ** 形态的 out 参数在 cinterop 里绑定不稳定，拼接只存在于本桥内部，
-// Kotlin 侧立刻按最后 16 字节切回 ciphertext/tag，绝不把拼接形态交给上层。
-static inline NSData * _Nullable HStudyAesGcmEncrypt(
-    NSData *key,
-    NSData *iv,
-    NSData *aad,
-    NSData *plaintext
-) {
-    if (key.length != kHStudyGcmKeyLength || iv.length != kHStudyGcmIvLength) {
+// 单块 AES-256 加密。**只用作 CTR 的块伪随机函数**（keystream_i = E(K, counter_i)），
+// 计数器组装与 ETM 都在 common 侧（BackupCrypto.kt），因此本桥不再碰任何模式化/流式 AEAD 接口。
+// 上一轮用 CCCryptorCreateWithMode 走 GCM：调用成功但结果与 OpenSSL 不一致（handoff §46），
+// 而那些约定（tag 从 CCCryptorFinal 取、AAD 用 NULL 输出喂、mode 枚举是否在公共头里）
+// 在 Windows 上一律无法本地证伪。ECBMode + CCCrypt 是最朴素、最无歧义的两个公共符号。
+static inline NSData * _Nullable HStudyAesEcbEncryptBlock(NSData *key, NSData *block) {
+    if (key.length != kHStudyAesKeyLength || block.length != kHStudyAesBlockLength) {
         return nil;
     }
 
-    CCCryptorRef cryptor = NULL;
-    // CCCryptorCreateWithMode 是 12 参且形参顺序反直觉：**iv 在 key 之前，且没有 ivLength 参数**
-    // （GCM 固定按 12 字节 IV 取，长度由调用方自证）。签名：
-    //   op, mode, alg, padding, iv, key, keyLength, tweak, dataUnitLength, algsyms,
-    //   firstBlockSecuritYPaddingLength, &cryptorRef
-    // 上一版按 (key, keyLength, iv, ivLength) 传，编译器直接报 "too few arguments, expected 12, have 11"。
-    // GCM 的 padding 形参必须传 kCCOptionPKCS7Padding（流式 AEAD 实际不分块），传 kCCNoPadding 会 kCCParamError。
-    CCCryptorStatus status = CCCryptorCreateWithMode(
+    // 缓冲给两块宽：ECB 语义上不分块不填充，但若 SDK 仍追加填充块，moved 断言会把它挡下来。
+    uint8_t out[kHStudyAesBlockLength * 2];
+    size_t moved = 0;
+    CCCryptorStatus status = CCCrypt(
         kCCEncrypt,
-        KHSTUDY_GCM_MODE,
         kCCAlgorithmAES,
-        kCCOptionPKCS7Padding,
-        iv.bytes,
+        kCCOptionECBMode,
         key.bytes,
         key.length,
-        NULL,  /* tweak: 仅 LRAES 用 */
-        0,     /* dataUnitLength: 仅 LRAES 用 */
-        0,     /* algsyms: 仅 FileVault/LRAES 用 */
-        0,     /* firstBlockSecuritYPaddingLength */
-        &cryptor
+        NULL,            /* iv：ECB 不用 */
+        block.bytes,
+        block.length,
+        out,
+        sizeof(out),
+        &moved
     );
-    if (status != kCCSuccess) {
+    if (status != kCCSuccess || moved != kHStudyAesBlockLength) {
+        HStudyZeroBytes(out, sizeof(out));
         return nil;
     }
 
-    static const uint8_t placeholder = 0;
-    size_t moved = 0;
-    if (aad.length > 0) {
-        // AAD 必须先于明文喂入（GCM 顺序）；输出缓冲给 NULL 是 CommonCrypto 的 AAD 写法。
-        status = CCCryptorUpdate(cryptor, aad.bytes, aad.length, NULL, 0, &moved);
-    }
-
-    NSMutableData *cipher = [NSMutableData dataWithLength:(plaintext.length > 0 ? plaintext.length : 1)];
-    if (status == kCCSuccess) {
-        const uint8_t *plainBytes = plaintext.length > 0 ? plaintext.bytes : &placeholder;
-        status = CCCryptorUpdate(
-            cryptor,
-            plainBytes,
-            plaintext.length,
-            cipher.mutableBytes,
-            cipher.length,
-            &moved
-        );
-    }
-
-    uint8_t tag[kHStudyGcmTagLength];
-    size_t tagMoved = 0;
-    if (status == kCCSuccess) {
-        status = CCCryptorFinal(cryptor, tag, sizeof(tag), &tagMoved);
-    }
-    CCCryptorRelease(cryptor);
-
-    if (status != kCCSuccess || moved != plaintext.length || tagMoved != kHStudyGcmTagLength) {
-        HStudyZeroBytes(cipher.mutableBytes, cipher.length);
-        HStudyZeroBytes(tag, sizeof(tag));
-        return nil;
-    }
-
-    cipher.length = moved;
-    [cipher appendBytes:tag length:kHStudyGcmTagLength];
-    HStudyZeroBytes(tag, sizeof(tag));
-    return cipher;
+    NSData *result = [NSData dataWithBytes:out length:moved];
+    HStudyZeroBytes(out, sizeof(out));
+    return result;
 }
 
-static inline NSData * _Nullable HStudyAesGcmDecrypt(
-    NSData *key,
-    NSData *iv,
-    NSData *aad,
-    NSData *ciphertext,
-    NSData *tag
-) {
-    if (key.length != kHStudyGcmKeyLength ||
-        iv.length != kHStudyGcmIvLength ||
-        tag.length != kHStudyGcmTagLength) {
-        return nil;
-    }
-
-    CCCryptorRef cryptor = NULL;
-    // 与加密侧同一 12 参签名：iv 在前、无 ivLength。
-    CCCryptorStatus status = CCCryptorCreateWithMode(
-        kCCDecrypt,
-        KHSTUDY_GCM_MODE,
-        kCCAlgorithmAES,
-        kCCOptionPKCS7Padding,
-        iv.bytes,
-        key.bytes,
-        key.length,
-        NULL,
-        0,
-        0,
-        0,
-        &cryptor
-    );
-    if (status != kCCSuccess) {
+// HMAC-SHA256：ETM 的认证半边。空 key 直接拒（Android 的 SecretKeySpec 同样拒绝空 key，
+// 双端必须对「什么叫非法输入」给出同一个答案）。
+static inline NSData * _Nullable HStudyHmacSha256(NSData *key, NSData *data) {
+    if (key.length == 0) {
         return nil;
     }
 
     static const uint8_t placeholder = 0;
-    size_t moved = 0;
-    if (aad.length > 0) {
-        status = CCCryptorUpdate(cryptor, aad.bytes, aad.length, NULL, 0, &moved);
-    }
+    const uint8_t *dataBytes = (data != nil && data.length > 0) ? data.bytes : &placeholder;
+    NSUInteger dataLength = data != nil ? data.length : 0;
 
-    NSMutableData *plain = [NSMutableData dataWithLength:(ciphertext.length > 0 ? ciphertext.length : 1)];
-    if (status == kCCSuccess) {
-        const uint8_t *cipherBytes = ciphertext.length > 0 ? ciphertext.bytes : &placeholder;
-        status = CCCryptorUpdate(
-            cryptor,
-            cipherBytes,
-            ciphertext.length,
-            plain.mutableBytes,
-            plain.length,
-            &moved
-        );
-    }
-
-    // 取「本端算出的 tag」再自己比较，而不是把期望 tag 喂给解密器：kCCSetGCMTag 一类选项
-    // 在不同 SDK 上的可见性与行为不一致（设计决策，见 .verify-v334/p0-2/plan.md）。
-    uint8_t computedTag[kHStudyGcmTagLength];
-    size_t computedLength = 0;
-    if (status == kCCSuccess) {
-        status = CCCryptorFinal(cryptor, computedTag, sizeof(computedTag), &computedLength);
-    }
-    CCCryptorRelease(cryptor);
-
-    BOOL authenticated = status == kCCSuccess &&
-        moved == ciphertext.length &&
-        computedLength == kHStudyGcmTagLength &&
-        HStudyConstantTimeEqualBytes(computedTag, (const uint8_t *)tag.bytes, kHStudyGcmTagLength);
-    HStudyZeroBytes(computedTag, sizeof(computedTag));
-
-    if (!authenticated) {
-        // 明文可能已经解出来了：清零后返回 nil，AEAD 认证不过就不把明文交给上层。
-        HStudyZeroBytes(plain.mutableBytes, plain.length);
-        return nil;
-    }
-
-    plain.length = moved;
-    return plain;
+    uint8_t mac[kHStudyHmacTagLength];
+    CCHmac(kCCHmacAlgSHA256, key.bytes, key.length, dataBytes, dataLength, mac);
+    NSData *result = [NSData dataWithBytes:mac length:kHStudyHmacTagLength];
+    HStudyZeroBytes(mac, sizeof(mac));
+    return result;
 }
 
 // 家长密码：cinterop 只消费头文件，因此实现保留为 static inline，由生成的绑定桩携带；

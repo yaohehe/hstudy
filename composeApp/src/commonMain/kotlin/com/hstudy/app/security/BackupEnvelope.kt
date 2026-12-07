@@ -9,15 +9,22 @@ import okio.ByteString.Companion.toByteString
  * 备份信封 v2：随机数据密钥（DEK）+ 两个独立包裹槽（家长密码 / 恢复码）。
  *
  * 为什么这样切：DEK 不从任何口令派生，所以改口令只需重包 DEK、忘口令可走另一槽，
- * 两种情况都不需要重加密整库。槽与数据都用 AES-256-GCM，AAD 把「这段密文属于哪个槽、
- * 用多贵的 KDF」绑死在密文里：
+ * 两种情况都不需要重加密整库。DEK 是 64 字节随机值，前 32B 做加密、后 32B 做认证，
+ * 两段互不复用（同一密钥既加密又认证是经典事故源）。
  *
- * - 把 password 槽的 ct/tag 搬到 recovery 槽 → AAD 里的 scheme/序号变了 → tag 校验失败；
- * - 把 `iterations` 从 600000 改成 1 → KEK 变了 → unwrap 失败（攻击者无法偷偷降低破解成本）；
- * - 改 `data.iv` 或数据密文任意 1 bit → 数据 AAD/tag 失败。
+ * 每个 wrap 槽用各自的 KEK（`PBKDF2(口令, 槽盐, 槽迭代次数, 64)`，同样切成 enc||mac）
+ * 把同一个 DEK 再封一次。AAD 把「这段密文属于哪个槽、用多贵的 KDF」绑进 MAC 输入：
  *
- * 不设 `kid` 指纹字段：任何「不喂口令就能判定口令对错」的东西都是一个快速口令校验预言机，
- * 那会把 600k 次迭代的意义抹掉。槽位选择由 scheme 名单承担，正确性由 GCM tag 承担。
+ * - 把 password 槽的 ct/tag 搬到 recovery 槽 → MAC 输入里的 scheme/序号变了 → 校验失败；
+ * - 改 `data.iv` → MAC 输入绑了 iv → 校验失败；
+ * - 把 `iterations` 从 600000 改成 1 → **KEK 本身变了**（PBKDF2 的输入），因此封包解不开。
+ *   注意归因：拦住迭代下调的是 KDF 输入，不是 AAD 里重写了 iterations；AAD 那份只是冗余第二层。
+ *
+ * 不设 `kid` 指纹字段：任何「不喂口令就能判定口令对错」的数据都是快速口令校验预言机，
+ * 那会把 600k 次迭代的意义抹掉。槽位选择由 scheme 名单承担，正确性由 HMAC 承担。
+ *
+ * 校验顺序（ETM 的安全核心）：`open` **先比 MAC、后解 CTR**。CTR 只是 XOR，
+ * 若先解密再验签，认证失败的密文也已被还原成明文留在内存里。
  *
  * 本文件只做编码与密钥调度，不碰 SQLite、不做 schema 校验（那是 `SqliteBackupValidator` 的职责，
  * 由调用方在拿到明文之后执行）。
@@ -25,7 +32,7 @@ import okio.ByteString.Companion.toByteString
 internal const val BACKUP_ENVELOPE_TYPE = "hstudy_db_backup"
 internal const val BACKUP_ENVELOPE_V1_VERSION = 1
 internal const val BACKUP_ENVELOPE_V2_VERSION = 2
-internal const val BACKUP_CIPHER_AES_256_GCM = "AES-256-GCM"
+internal const val BACKUP_CIPHER_CTR_HMAC = "AES-256-CTR+HMAC-SHA256"
 internal const val BACKUP_KDF_PBKDF2_SHA256 = "PBKDF2-HMAC-SHA256"
 
 internal const val BACKUP_WRAP_SCHEME_PASSWORD = "password"
@@ -81,7 +88,7 @@ internal class SealedBackup(val json: String, val recoveryCode: String)
 
 /**
  * 单一结果类型：成功两种（v2 解密 / v1 明文兼容），失败两种（口令不对 / 信封不合法）。
- * 失败措辞刻意合并「口令错」与「密文被篡改」——两者可区分就等于给攻击者一个校验 oracle。
+ * 失败措辞刻意合并「口令错」与「内容被篡改」——两者可区分就等于给攻击者一个校验 oracle。
  */
 internal sealed class OpenOutcome {
     /** v2 信封解密成功。 */
@@ -116,7 +123,7 @@ internal object BackupEnvelopeCodec {
      */
     fun seal(dbBytes: ByteArray, password: String?): SealedBackup {
         val recoveryCode = Base32.encode(BackupCrypto.randomBytes(BACKUP_RECOVERY_CODE_BYTES))
-        val dek = BackupCrypto.randomBytes(BACKUP_AES_KEY_BYTES)
+        val dek = BackupCrypto.randomBytes(BACKUP_DEK_BYTES)
         try {
             val slots = buildList {
                 if (!password.isNullOrBlank()) {
@@ -124,17 +131,18 @@ internal object BackupEnvelopeCodec {
                 }
                 add(wrapDek(dek, size, BACKUP_WRAP_SCHEME_RECOVERY, recoveryCode, BACKUP_WRAP_ITERATIONS_RECOVERY))
             }
-            val dataIvText = BackupCrypto.randomBytes(BACKUP_GCM_IV_BYTES).toBase64()
-            val payload = BackupCrypto.aesGcmEncrypt(
-                key = dek,
+            val dataIvText = BackupCrypto.randomBytes(BACKUP_CTR_IV_BYTES).toBase64()
+            val payload = BackupCrypto.seal(
+                encKey = dek.copyOfRange(0, BACKUP_AES_KEY_BYTES),
+                macKey = dek.copyOfRange(BACKUP_AES_KEY_BYTES, BACKUP_DEK_BYTES),
                 iv = dataIvText.decodeBase64CanonicalOrEmpty(),
                 aad = dataAad(dataIvText),
                 plaintext = dbBytes,
-            ) ?: error("AES-GCM encrypt refused a well-formed request")
+            ) ?: error("ETM seal refused a well-formed request")
             val envelope = BackupEnvelope(
                 type = BACKUP_ENVELOPE_TYPE,
                 version = BACKUP_ENVELOPE_V2_VERSION,
-                cipher = BACKUP_CIPHER_AES_256_GCM,
+                cipher = BACKUP_CIPHER_CTR_HMAC,
                 kdf = BACKUP_KDF_PBKDF2_SHA256,
                 data = BackupEncryptedPayload(dataIvText, payload.ciphertext.toBase64(), payload.tag.toBase64()),
                 wrap = slots,
@@ -170,15 +178,15 @@ internal object BackupEnvelopeCodec {
         if (envelope.version != BACKUP_ENVELOPE_V2_VERSION) {
             return OpenOutcome.Malformed("unknown-version-${envelope.version}")
         }
-        if (envelope.cipher != BACKUP_CIPHER_AES_256_GCM || envelope.kdf != BACKUP_KDF_PBKDF2_SHA256) {
+        if (envelope.cipher != BACKUP_CIPHER_CTR_HMAC || envelope.kdf != BACKUP_KDF_PBKDF2_SHA256) {
             return OpenOutcome.Malformed("unsupported-algorithm")
         }
         val payload = envelope.data ?: return OpenOutcome.Malformed("missing-data")
         val dataIvText = payload.iv ?: return OpenOutcome.Malformed("missing-data-iv")
-        val dataIv = dataIvText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_GCM_IV_BYTES }
+        val dataIv = dataIvText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_CTR_IV_BYTES }
             ?: return OpenOutcome.Malformed("bad-data-iv")
         val dataCipher = payload.ct?.decodeBase64Canonical() ?: return OpenOutcome.Malformed("bad-data-ct")
-        val dataTag = payload.tag?.decodeBase64Canonical()?.takeIf { it.size == BACKUP_GCM_TAG_BYTES }
+        val dataTag = payload.tag?.decodeBase64Canonical()?.takeIf { it.size == BACKUP_HMAC_TAG_BYTES }
             ?: return OpenOutcome.Malformed("bad-data-tag")
         if (envelope.wrap.isEmpty()) return OpenOutcome.Malformed("no-wrap-slots")
         if (secret.isNullOrBlank()) return OpenOutcome.WrongSecret
@@ -187,7 +195,14 @@ internal object BackupEnvelopeCodec {
             if (scheme != null && slot.scheme != scheme) continue
             val dek = unwrapDek(slot, index, secret) ?: continue
             val plaintext = try {
-                BackupCrypto.aesGcmDecrypt(dek, dataIv, dataAad(dataIvText), dataCipher, dataTag)
+                BackupCrypto.open(
+                    encKey = dek.copyOfRange(0, BACKUP_AES_KEY_BYTES),
+                    macKey = dek.copyOfRange(BACKUP_AES_KEY_BYTES, BACKUP_DEK_BYTES),
+                    iv = dataIv,
+                    aad = dataAad(dataIvText),
+                    ciphertext = dataCipher,
+                    tag = dataTag,
+                )
             } finally {
                 dek.fill(0)
             } ?: continue
@@ -202,20 +217,21 @@ internal object BackupEnvelopeCodec {
 
     private fun wrapDek(dek: ByteArray, index: Int, scheme: String, secret: String, iterations: Int): BackupWrapSlot {
         val saltText = BackupCrypto.randomBytes(SLOT_SALT_BYTES).toBase64()
-        val ivText = BackupCrypto.randomBytes(BACKUP_GCM_IV_BYTES).toBase64()
+        val ivText = BackupCrypto.randomBytes(BACKUP_CTR_IV_BYTES).toBase64()
         val kek = BackupCrypto.pbkdf2Sha256(
             secret = secret,
             salt = saltText.decodeBase64CanonicalOrEmpty(),
             iterations = iterations,
-            outputBytes = BACKUP_AES_KEY_BYTES,
+            outputBytes = BACKUP_DERIVED_BYTES,
         )
         val wrapped = try {
-            BackupCrypto.aesGcmEncrypt(
-                key = kek,
+            BackupCrypto.seal(
+                encKey = kek.copyOfRange(0, BACKUP_AES_KEY_BYTES),
+                macKey = kek.copyOfRange(BACKUP_AES_KEY_BYTES, BACKUP_DERIVED_BYTES),
                 iv = ivText.decodeBase64CanonicalOrEmpty(),
                 aad = wrapAad(index, scheme, iterations, saltText, ivText),
                 plaintext = dek,
-            ) ?: error("AES-GCM wrap refused a well-formed request")
+            ) ?: error("ETM wrap refused a well-formed request")
         } finally {
             kek.fill(0)
         }
@@ -237,9 +253,9 @@ internal object BackupEnvelopeCodec {
         val ctText = slot.ct ?: return null
         val tagText = slot.tag ?: return null
         val salt = saltText.decodeBase64Canonical()?.takeIf { it.size == SLOT_SALT_BYTES } ?: return null
-        val iv = ivText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_GCM_IV_BYTES } ?: return null
-        val ct = ctText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_AES_KEY_BYTES } ?: return null
-        val tag = tagText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_GCM_TAG_BYTES } ?: return null
+        val iv = ivText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_CTR_IV_BYTES } ?: return null
+        val ct = ctText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_DEK_BYTES } ?: return null
+        val tag = tagText.decodeBase64Canonical()?.takeIf { it.size == BACKUP_HMAC_TAG_BYTES } ?: return null
         val canonicalSecret = when (scheme) {
             // 恢复码是给人抄写的，大小写/空格/分组横线都不该改变 KEK；这里强制还原成生成时的拼写。
             BACKUP_WRAP_SCHEME_RECOVERY -> Base32.decode(Base32.normalize(secret))
@@ -250,11 +266,17 @@ internal object BackupEnvelopeCodec {
             else -> secret
         }
         val kek = runCatching {
-            BackupCrypto.pbkdf2Sha256(canonicalSecret, salt, iterations, BACKUP_AES_KEY_BYTES)
+            BackupCrypto.pbkdf2Sha256(canonicalSecret, salt, iterations, BACKUP_DERIVED_BYTES)
         }.getOrNull() ?: return null
         return try {
-            BackupCrypto.aesGcmDecrypt(kek, iv, wrapAad(index, scheme, iterations, saltText, ivText), ct, tag)
-                ?.takeIf { it.size == BACKUP_AES_KEY_BYTES }
+            BackupCrypto.open(
+                encKey = kek.copyOfRange(0, BACKUP_AES_KEY_BYTES),
+                macKey = kek.copyOfRange(BACKUP_AES_KEY_BYTES, BACKUP_DERIVED_BYTES),
+                iv = iv,
+                aad = wrapAad(index, scheme, iterations, saltText, ivText),
+                ciphertext = ct,
+                tag = tag,
+            )?.takeIf { it.size == BACKUP_DEK_BYTES }
         } finally {
             kek.fill(0)
         }

@@ -139,7 +139,7 @@ class BackupEnvelopeTest {
     @Test
     fun changingDataIvBreaksTheDataAadBinding() {
         val envelope = decode(sealedWithPassword.json)
-        val altIv = ByteArray(BACKUP_GCM_IV_BYTES) { (it + 7).toByte() }
+        val altIv = ByteArray(BACKUP_CTR_IV_BYTES) { (it + 7).toByte() }
         val moved = envelope.copy(data = envelope.data!!.copy(iv = encodeBase64(altIv)))
         assertIs<OpenOutcome.WrongSecret>(BackupEnvelopeCodec.open(encode(moved), password))
     }
@@ -200,19 +200,20 @@ class BackupEnvelopeTest {
         assertTrue(text.indexOf("SQLite") < 0, "信封不得含数据库明文头")
         assertTrue(!text.contains(password), "信封不得含家长密码")
         assertTrue(!text.contains(sealedWithPassword.recoveryCode), "信封不得含恢复码")
-        // GCM 是流式密文：数据密文长度必须恰等于明文长度。多出来的 16 字节意味着有人把 tag
+        // CTR 是流式密文：数据密文长度必须恰等于明文长度。多出来的 32 字节意味着有人把 tag
         // 拼进了 ct，那会同时破坏跨平台契约（tag 本应独立成字段）。
         assertEquals(
             dbFixture.size,
             decodeBase64(decode(text).data!!.ct!!).size,
             "数据密文长度必须等于明文长度，tag 不得拼接进 ct",
         )
-        // 两个槽用了不同 DEK-KEK，iv 与 ct 都不得相同（iv 重用是 GCM 的致命错误）。
+        // 两个槽用了不同的 iv 与 KEK，iv 与 ct 都不得相同（CTR 下同一密钥复用 iv 会让两段明文
+        // 的异或直接泄露，这是 keystream reuse 的致命错误）。
         val slots = decode(text).wrap
         assertEquals(2, slots.size)
         assertTrue(slots[0].iv != slots[1].iv, "槽之间不得复用 iv")
         assertTrue(slots[0].ct != slots[1].ct, "槽之间不得产出相同密文")
-        slots.forEach { assertEquals(BACKUP_AES_KEY_BYTES, decodeBase64(it.ct!!).size, "槽密文应正好包住 32B DEK") }
+        slots.forEach { assertEquals(BACKUP_DEK_BYTES, decodeBase64(it.ct!!).size, "槽密文应正好包住 64B DEK") }
     }
 
     @Test

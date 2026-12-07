@@ -2,8 +2,8 @@
 
 package com.hstudy.app.security
 
-import com.hstudy.app.iosbridge.HStudyAesGcmDecrypt
-import com.hstudy.app.iosbridge.HStudyAesGcmEncrypt
+import com.hstudy.app.iosbridge.HStudyAesEcbEncryptBlock
+import com.hstudy.app.iosbridge.HStudyHmacSha256
 import com.hstudy.app.iosbridge.HStudyPbkdf2Sha256
 import com.hstudy.app.iosbridge.HStudyRandomBytes
 import kotlinx.cinterop.addressOf
@@ -13,10 +13,12 @@ import platform.Foundation.create
 import platform.posix.memcpy
 
 /**
- * iOS 侧原语全部落在 CommonCrypto（见 hstudyIosBridge.def）。
+ * iOS 侧原语，全部落在 CommonCrypto 的公共符号上（见 hstudyIosBridge.def）。
  *
- * 本文件在 Windows 工作机上无法编译：Kotlin/Native 工具链只在 macOS CI 上跑，
- * 因此这里只保证「与 Android 共用同一批 known-answer 向量」，实际证实要等 CI 的 iOS 腿。
+ * 平台只提供「单块 AES」与「HMAC」两件事；CTR 组装与 encrypt-then-MAC 都在 common 侧，
+ * 因此本文件不含任何模式化/流式 AEAD 约定。上一版的 GCM 流式调用编译过但结果与 OpenSSL 不符
+ * （handoff §46），那种歧义已经整段移出 iOS。
+ *
  * 失败路径一律返回 null / 抛不可继续的环境异常，错误信息不含任何密钥材料。
  */
 internal actual object BackupCryptoPrimitive {
@@ -40,44 +42,17 @@ internal actual object BackupCryptoPrimitive {
         return derived
     }
 
-    actual fun aesGcmEncrypt(
-        key: ByteArray,
-        iv: ByteArray,
-        aad: ByteArray,
-        plaintext: ByteArray,
-    ): BackupGcmResult? {
-        if (key.size != BACKUP_AES_KEY_BYTES || iv.size != BACKUP_GCM_IV_BYTES) return null
-        val blob = HStudyAesGcmEncrypt(
-            key.toNSData(),
-            iv.toNSData(),
-            aad.toNSData(),
-            plaintext.toNSData(),
-        )?.toByteArray() ?: return null
-        if (blob.size < BACKUP_GCM_TAG_BYTES) return null
-        // 桥内部返回 ct||tag，这里立刻切回分离形态（契约：上层永远看不到拼接字节）。
-        val split = blob.size - BACKUP_GCM_TAG_BYTES
-        return BackupGcmResult(
-            ciphertext = blob.copyOfRange(0, split),
-            tag = blob.copyOfRange(split, blob.size),
-        )
+    actual fun aesBlockEncrypt(key: ByteArray, block: ByteArray): ByteArray? {
+        if (key.size != BACKUP_AES_KEY_BYTES || block.size != BACKUP_AES_BLOCK_BYTES) return null
+        return HStudyAesEcbEncryptBlock(key.toNSData(), block.toNSData())?.toByteArray()
+            ?.takeIf { it.size == BACKUP_AES_BLOCK_BYTES }
     }
 
-    actual fun aesGcmDecrypt(
-        key: ByteArray,
-        iv: ByteArray,
-        aad: ByteArray,
-        ciphertext: ByteArray,
-        tag: ByteArray,
-    ): ByteArray? {
-        if (key.size != BACKUP_AES_KEY_BYTES || iv.size != BACKUP_GCM_IV_BYTES) return null
-        if (tag.size != BACKUP_GCM_TAG_BYTES) return null
-        return HStudyAesGcmDecrypt(
-            key.toNSData(),
-            iv.toNSData(),
-            aad.toNSData(),
-            ciphertext.toNSData(),
-            tag.toNSData(),
-        )?.toByteArray()
+    actual fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray? {
+        // 空 key 在双端都算非法（Android 的 SecretKeySpec 同样拒绝），保持契约一致。
+        if (key.isEmpty()) return null
+        return HStudyHmacSha256(key.toNSData(), data.toNSData())?.toByteArray()
+            ?.takeIf { it.size == BACKUP_HMAC_TAG_BYTES }
     }
 }
 
@@ -96,7 +71,7 @@ private fun NSData.toByteArray(): ByteArray {
     if (size == 0) return ByteArray(0)
     val source = bytes() ?: return ByteArray(0)
     // 不用 ByteArray.ref：该扩展在本 Kotlin 版本不存在（CI 实测 Unresolved reference 'ref'）。
-    // 固定到 addressOf(0) 与 toNSData 用同一套已证实可用的 cinterop 写法。
+    // 固定到 addressOf(0)，与 toNSData 用同一套已被 CI 证可用的 cinterop 写法。
     return ByteArray(size).also { dest ->
         dest.usePinned { pinned -> memcpy(pinned.addressOf(0), source, size.toULong()) }
     }

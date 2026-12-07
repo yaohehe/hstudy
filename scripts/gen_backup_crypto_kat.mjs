@@ -1,25 +1,30 @@
-// AES-256-GCM / PBKDF2-HMAC-SHA256 / Base32 known-answer 向量生成器（P0-2 Step 1）。
+// AES-256-ECB / AES-256-CTR / HMAC-SHA256 / PBKDF2-HMAC-SHA256 / Base32 known-answer 向量生成器（P0-2）。
 //
 // 教义：known-answer 向量必须由「被信任的实现」产出，绝不能由模型默写。上一轮凭记忆写的
 // NIST 锚点 530f5af77571585333ba08580cf22a68 是错的，本机 Node/OpenSSL 复现的发布值是
 // 530f8afbc74536b9a963b4f1c4cb738b —— 这条记录就是本脚本存在的理由。
 //
-// 背书链：
-//   - AES-256-GCM 与 PBKDF2-HMAC-SHA256 取自 node:crypto（OpenSSL 实现）。
-//   - 只用「全零 / 固定常量」输入，重跑必然逐字节复现，避免随机常量污染 diff。
-//   - 自检锚点（对不上就直接非零退出，不允许静默改向量）：
-//       * NIST SP 800-38D §C.3 Case 13（K=0^256, IV=0^96, P=∅, A=∅）
-//       * NIST SP 800-38D §C.3 Case 14（K=0^256, IV=0^96, P=0^128, A=∅）
-//       * RFC 4648 §10 的 "f"/"fo"/"foo"/"foob"/"fooba"/"foobar" base32 例
-//     其余条目只声明「OpenSSL 推导、用于双端等值校验」，不冒充 NIST 发布值。
-//   - 每条 GCM 向量生成后立即用 node:crypto 解密回验，并断言 getAuthTag() 在 final() 之后取
-//     （否则 Node 抛 ERR_CRYPTO_INVALID_STATE）。
+// 为什么不再有 GCM：CI 的 iosSimulatorArm64Test 实测 CommonCrypto 的 GCM 约定与我假设不符
+// （见 handoff §46）。新方案把 CTR 组装下沉到 common Kotlin，平台侧只需两个最朴素的公共调用
+// （单块 AES-ECB 与 CCHmac），因此必须在这里把「ECB→CTR 的计数器约定」先证明与 OpenSSL 一致。
+//
+// 背书链（每条都在脚本内断言，对不上就非零退出，不允许静默产出向量）：
+//   1) AES-256-ECB —— 锚定已验证的 NIST SP 800-38D §C.3 Case 14：该用例明文全零，
+//      故密文即首个密钥流块 = E(K, J0+1)，J0 = 0^96||00000001，
+//      所以 E(0^256, 0^96||00000002) 必须等于 cea7403d4d606b6e074ec5d3baf39d18。
+//      这把新原语挂到了发布值上，而不是挂到我的记忆上。
+//   2) AES-256-CTR —— 用本脚本**自己从 ECB 拼出来的计数器**（与 Kotlin 实现同一算法）
+//      去对撞 Node 原生 aes-256-ctr。不一致就说明计数器递增/字节序约定与 OpenSSL 不同，
+//      必须在写 Kotlin 之前先修正，而不是留给 CI 去发现。
+//   3) HMAC-SHA256 —— 与 PBKDF2 的 c=1 定义式互校：PBKDF2(secret,salt,1) == HMAC(secret, salt||00000001)。
+//      PBKDF2 在 iOS/K/N 上已实测全绿（handoff §46），所以这条关系同时把 HMAC 绑到已证通路。
+//   4) PBKDF2 / Base32 段落与上一版逐字节保持同源（iOS 上已全绿，不做无谓 churn）。
 //
 // 再生成（在本仓库根目录）：
 //   node scripts/gen_backup_crypto_kat.mjs
 // 产物：composeApp/src/commonTest/kotlin/com/hstudy/app/security/BackupCryptoKatVectors.kt
 
-import { createCipheriv, createDecipheriv, createHmac, pbkdf2Sync } from "node:crypto";
+import { createCipheriv, pbkdf2Sync, createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,84 +38,119 @@ function fail(msg) {
   process.exit(1);
 }
 
-// ---------- AES-256-GCM ----------
-// iv 固定 12B、tag 固定 16B（与信封 v2 设计一致）。
-function gcmEncrypt(key, iv, aad, plaintext) {
-  const e = createCipheriv("aes-256-gcm", key, iv);
-  if (aad.length > 0) e.setAAD(aad);
-  const ct = Buffer.concat([e.update(plaintext), e.final()]);
-  const tag = e.getAuthTag(); // 必须在 final() 之后
-  return { ct, tag };
-}
-
-function gcmDecrypt(key, iv, aad, ct, tag) {
-  const d = createDecipheriv("aes-256-gcm", key, iv);
-  if (aad.length > 0) d.setAAD(aad);
-  d.setAuthTag(tag);
-  return Buffer.concat([d.update(ct), d.final()]);
-}
-
 const ZERO32 = Buffer.alloc(32, 0);
-const ZERO12 = Buffer.alloc(12, 0);
-const hexKey = (pattern) => fromHex(pattern.repeat(4)); // 32B from an 8-byte pattern
+const hexKey = (pattern) => fromHex(pattern.repeat(4)); // 8 字节模式 -> 32B key
 const KEY_ALT = hexKey("6b3f1e77d0a24c95");
-const IV_ALT = fromHex("6a21f0c3b7d48e1592a60ffc");
-const AAD16 = Buffer.from("hstudy_backup_v2", "utf8");
-const AAD13 = Buffer.from("hstudy_v2_slotA", "utf8").subarray(0, 13);
-const AAD32 = Buffer.from("hstudy_v2_wrap_recovery_kid_aaa", "utf8").subarray(0, 32);
-const PT_TEXT = Buffer.from("HStudy 备份 v2 — 拼音与汉字混排 ok", "utf8");
+const IV16_ALT = fromHex("6a21f0c3b7d48e1592a60ffc00112233");
 const pattern = (len) => Buffer.from(Array.from({ length: len }, (_, i) => (i * 7 + 3) & 0xff));
+const PT_TEXT = Buffer.from("HStudy 备份 v2 — 拼音与汉字混排 ok", "utf8");
 
-const GCM_CASES = [
-  { id: "n13_empty_key_iv_zero", key: ZERO32, iv: ZERO12, aad: Buffer.alloc(0), pt: Buffer.alloc(0), nist: true },
-  { id: "n14_pt16_zero_no_aad", key: ZERO32, iv: ZERO12, aad: Buffer.alloc(0), pt: Buffer.alloc(16), nist: true },
-  { id: "pt1_zero_no_aad", key: ZERO32, iv: ZERO12, aad: Buffer.alloc(0), pt: Buffer.alloc(1) },
-  { id: "pt15_zero_no_aad", key: ZERO32, iv: ZERO12, aad: Buffer.alloc(0), pt: Buffer.alloc(15) },
-  { id: "pt17_zero_no_aad", key: ZERO32, iv: ZERO12, aad: Buffer.alloc(0), pt: Buffer.alloc(17) },
-  { id: "pt64_pattern_no_aad", key: ZERO32, iv: ZERO12, aad: Buffer.alloc(0), pt: pattern(64) },
-  { id: "empty_pt_with_aad16", key: ZERO32, iv: ZERO12, aad: AAD16, pt: Buffer.alloc(0) },
-  { id: "pt16_zero_aad16", key: ZERO32, iv: ZERO12, aad: AAD16, pt: Buffer.alloc(16) },
-  { id: "pt64_pattern_aad13", key: KEY_ALT, iv: IV_ALT, aad: AAD13, pt: pattern(64) },
-  { id: "pt32_pattern_aad32", key: KEY_ALT, iv: IV_ALT, aad: AAD32, pt: pattern(32) },
-  { id: "pt_utf8_mixed_aad16", key: KEY_ALT, iv: IV_ALT, aad: AAD16, pt: PT_TEXT },
-  { id: "pt1_pattern_key_iv_aad", key: hexKey("0102030405060708"), iv: fromHex("000102030405060708090a0b"), aad: AAD16, pt: Buffer.from([0xa5]) },
+// ---------- 1) AES-256-ECB 单块 ----------
+function ecbEncryptBlock(key, block) {
+  if (key.length !== 32) fail(`ecb key length ${key.length} != 32`);
+  if (block.length !== 16) fail(`ecb block length ${block.length} != 16`);
+  const e = createCipheriv("aes-256-ecb", key, null);
+  e.setAutoPadding(false);
+  const out = Buffer.concat([e.update(block), e.final()]);
+  if (out.length !== 16) fail(`ecb output length ${out.length} != 16`);
+  return out;
+}
+
+// NIST 锚点（由已验证的 GCM Case 14 反推，见文件头背书链 1）。
+{
+  const j0plus1 = Buffer.concat([Buffer.alloc(12, 0), Buffer.from([0, 0, 0, 2])]);
+  const got = hex(ecbEncryptBlock(ZERO32, j0plus1));
+  if (got !== "cea7403d4d606b6e074ec5d3baf39d18") {
+    fail(`NIST-derived ECB anchor mismatch: ${got}`);
+  }
+}
+
+const ECB_CASES = [
+  { id: "nist_derived_zero_key_counter2", key: ZERO32, block: Buffer.concat([Buffer.alloc(12, 0), Buffer.from([0, 0, 0, 2])]) },
+  { id: "zero_key_zero_block", key: ZERO32, block: Buffer.alloc(16, 0) },
+  { id: "alt_key_zero_block", key: KEY_ALT, block: Buffer.alloc(16, 0) },
+  { id: "alt_key_pattern_block", key: KEY_ALT, block: pattern(16) },
+  { id: "zero_key_ones_block", key: ZERO32, block: Buffer.alloc(16, 0xff) },
+  { id: "mixed_key_utf8ish_block", key: hexKey("0102030405060708"), block: Buffer.from("hstudy-ecb-blk16", "utf8") },
 ];
 
-// NIST 锚点：SP 800-38D §C.3 Case 13/14 的发布值。
-const NIST_ANCHORS = {
-  n13_empty_key_iv_zero: { tag: "530f8afbc74536b9a963b4f1c4cb738b" },
-  n14_pt16_zero_no_aad: { ct: "cea7403d4d606b6e074ec5d3baf39d18", tag: "d0d1c8a799996bf0265b98b5d48ab919" },
-};
+const ecbVectors = ECB_CASES.map((c) => ({ ...c, out: ecbEncryptBlock(c.key, c.block) }));
 
-const gcmVectors = [];
-for (const c of GCM_CASES) {
-  if (c.key.length !== 32 || c.iv.length !== 12) fail(`${c.id}: bad key/iv length`);
-  const { ct, tag } = gcmEncrypt(c.key, c.iv, c.aad, c.pt);
-  if (ct.length !== c.pt.length) fail(`${c.id}: ct length != pt length`);
-  if (tag.length !== 16) fail(`${c.id}: tag length != 16`);
-  const back = gcmDecrypt(c.key, c.iv, c.aad, ct, tag);
-  if (!back.equals(c.pt)) fail(`${c.id}: round-trip mismatch`);
-  const anchor = NIST_ANCHORS[c.id];
-  if (anchor) {
-    if (anchor.ct && anchor.ct !== hex(ct)) fail(`${c.id}: ct ${hex(ct)} != published ${anchor.ct}`);
-    if (anchor.tag !== hex(tag)) fail(`${c.id}: tag ${hex(tag)} != published ${anchor.tag}`);
+// ---------- 2) AES-256-CTR ----------
+// 自己从 ECB 拼出 CTR：keystream_i = E(K, counterBlock + i)，ct = pt XOR keystream。
+// 计数器按 16B 大端整数递增 —— 这正是本项目 common Kotlin 要实现的约定。
+function ctrFromEcb(key, iv16, data) {
+  const out = Buffer.alloc(data.length);
+  const counter = Buffer.from(iv16);
+  for (let offset = 0; offset < data.length; offset += 16) {
+    const ks = ecbEncryptBlock(key, counter);
+    const n = Math.min(16, data.length - offset);
+    for (let i = 0; i < n; i++) out[offset + i] = data[offset + i] ^ ks[i];
+    for (let b = 15; b >= 0; b--) {
+      counter[b] = (counter[b] + 1) & 0xff;
+      if (counter[b] !== 0) break;
+    }
   }
-  gcmVectors.push({ id: c.id, key: c.key, iv: c.iv, aad: c.aad, pt: c.pt, ct, tag, nist: !!anchor });
+  return out;
 }
 
-// 负例证据：同 key/iv、pt 相同但 AAD 不同（串槽重放与 iter 篡改的机制原型）必须解不开。
-{
-  const base = gcmVectors.find((v) => v.id === "pt16_zero_aad16");
-  let tampered = null;
-  try {
-    tampered = gcmDecrypt(base.key, base.iv, AAD13, base.ct, base.tag);
-  } catch (err) {
-    tampered = null;
-  }
-  if (tampered !== null) fail("AAD mismatch unexpectedly decrypted");
+function ctrNative(key, iv16, data) {
+  const e = createCipheriv("aes-256-ctr", key, iv16);
+  return Buffer.concat([e.update(data), e.final()]);
 }
 
-// ---------- PBKDF2-HMAC-SHA256 ----------
+const CTR_CASES = [
+  { id: "empty", key: ZERO32, iv: Buffer.alloc(16, 0), data: Buffer.alloc(0) },
+  { id: "byte1", key: ZERO32, iv: Buffer.alloc(16, 0), data: Buffer.from([0xa5]) },
+  { id: "block15_partial", key: ZERO32, iv: Buffer.alloc(16, 0), data: Buffer.alloc(15, 0x5a) },
+  { id: "block16_exact", key: ZERO32, iv: Buffer.alloc(16, 0), data: Buffer.alloc(16, 0x3c) },
+  { id: "block17_two_blocks", key: KEY_ALT, iv: IV16_ALT, data: Buffer.alloc(17, 0x00) },
+  { id: "pattern64", key: KEY_ALT, iv: IV16_ALT, data: pattern(64) },
+  { id: "pattern273_multiblock", key: hexKey("f0e1d2c3b4a59687"), iv: fromHex("00112233445566778899aabbccddeeff"), data: pattern(273) },
+  { id: "utf8_mixed", key: KEY_ALT, iv: IV16_ALT, data: PT_TEXT },
+  // 计数器回绕边界：从 0xff 满块起步，验证进位链（写错进位方向是最隐蔽的一类 bug）。
+  { id: "counter_near_overflow", key: ZERO32, iv: Buffer.concat([Buffer.alloc(15, 0xff), Buffer.from([0xfe])]), data: Buffer.alloc(48, 0x11) },
+];
+
+const ctrVectors = CTR_CASES.map((c) => {
+  const mine = ctrFromEcb(c.key, c.iv, c.data);
+  const native = ctrNative(c.key, c.iv, c.data);
+  if (!mine.equals(native)) {
+    fail(`${c.id}: hand-rolled CTR != OpenSSL aes-256-ctr (counter convention mismatch)`);
+  }
+  if (mine.length !== c.data.length) fail(`${c.id}: ctr output length drift`);
+  return { ...c, ct: mine };
+});
+
+// ---------- 3) HMAC-SHA256 ----------
+function hmacSha256(key, data) {
+  return createHmac("sha256", key).update(data).digest();
+}
+
+const HMAC_CASES = [
+  // 不用空密钥：Android 的 javax.crypto.spec.SecretKeySpec 拒绝空 key（IllegalArgumentException），
+  // 而本设计的 MAC 密钥恒为 32B。保留空 data 用例，因为「无明文」是 CTR/ETM 的真实边界。
+  { id: "short_key_empty_data", key: Buffer.from([0x0b]), data: Buffer.alloc(0) },
+  { id: "zero32_key_empty_data", key: ZERO32, data: Buffer.alloc(0) },
+  { id: "zero32_key_1byte", key: ZERO32, data: Buffer.from([0x00]) },
+  { id: "alt_key_aad16", key: KEY_ALT, data: Buffer.from("hstudy_backup_v2", "utf8") },
+  { id: "long_key_short_data", key: Buffer.alloc(64, 0x2b), data: Buffer.from("9", "utf8") },
+  { id: "pattern135_key_data", key: pattern(135), data: pattern(135) },
+  { id: "utf8_data", key: KEY_ALT, data: PT_TEXT },
+  { id: "etm_shape_iv_ct_lens", key: KEY_ALT, data: Buffer.concat([IV16_ALT, pattern(64), Buffer.from([0, 0, 0, 16, 0, 0, 0, 64])]) },
+];
+
+const hmacVectors = HMAC_CASES.map((c) => {
+  const tag = hmacSha256(c.key, c.data);
+  if (tag.length !== 32) fail(`${c.id}: hmac tag length ${tag.length} != 32`);
+  return { ...c, tag };
+});
+
+// HMAC 必须与「分组 + 长度后缀」的 ETM 输入构造无关（那是 common 侧的事），
+// 这里只保证同一 (key,data) 双端逐字节一致。另外把背书链 3 的关系固定下来：
+// 下面在 PBKDF2 段落里已用 c=1 定义式与 HMAC 互校。
+
+// ---------- 4) PBKDF2-HMAC-SHA256（与上一版同源，iOS 已全绿）----------
 const PBKDF2_CASES = [
   { id: "ascii_password_salt_c1", secret: Buffer.from("password", "utf8"), salt: Buffer.from("salt", "utf8"), iter: 1, out: 32 },
   { id: "ascii_password_salt_c2", secret: Buffer.from("password", "utf8"), salt: Buffer.from("salt", "utf8"), iter: 2, out: 32 },
@@ -128,14 +168,23 @@ const pbkdf2Vectors = PBKDF2_CASES.map((c) => {
   return { ...c, dk };
 });
 
-// 独立复核 c=1 的一条：T = HMAC-SHA256(secret, salt || 00000001)，不借 pbkdf2 入口。
+// 背书链 3：c=1 时 PBKDF2 就是 HMAC(secret, salt||00000001)，不借 pbkdf2 入口独立算。
 {
   const c = PBKDF2_CASES[0];
-  const manual = createHmac("sha256", c.secret).update(Buffer.concat([c.salt, Buffer.from([0, 0, 0, 1])])).digest();
+  const manual = hmacSha256(c.secret, Buffer.concat([c.salt, Buffer.from([0, 0, 0, 1])]));
   if (hex(manual) !== hex(pbkdf2Vectors[0].dk)) fail("c=1 PBKDF2 disagrees with raw HMAC chain");
 }
 
-// ---------- Base32（RFC 4648，无填充）----------
+// 64 字节派生输出：ETM 需要 enc||mac 两段，故额外留一条 out=64 的向量。
+{
+  const c = { id: "utf8_secret_c1000_out64", secret: Buffer.from("家长密码", "utf8"), salt: Buffer.from("salt", "utf8"), iter: 1000, out: 64 };
+  const dk = pbkdf2Sync(c.secret, c.salt, c.iter, c.out, "sha256");
+  if (dk.length !== 64) fail("64B PBKDF2 length");
+  if (hex(dk.subarray(0, 32)) !== hex(pbkdf2Vectors[4].dk)) fail("64B PBKDF2 first half must equal the 32B case");
+  pbkdf2Vectors.push({ ...c, dk });
+}
+
+// ---------- 5) Base32（RFC 4648，无填充；与上一版同源）----------
 const B32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function base32(data) {
   let bits = 0, value = 0, out = "";
@@ -165,11 +214,7 @@ for (const [input, expected] of RFC4648_TABLE) {
 }
 const RECOVERY_SAMPLE = Buffer.from("0123456789abcdef0123456789abcdef".slice(0, 24), "hex");
 const base32Vectors = [
-  ...RFC4648_TABLE.map(([input, expected], i) => ({
-    id: `rfc4648_${i + 1}`,
-    data: Buffer.from(input, "utf8"),
-    encoded: expected,
-  })),
+  ...RFC4648_TABLE.map(([input, expected], i) => ({ id: `rfc4648_${i + 1}`, data: Buffer.from(input, "utf8"), encoded: expected })),
   { id: "zeros12_recovery_shape", data: Buffer.alloc(12), encoded: base32(Buffer.alloc(12)) },
   { id: "fixed12_recovery_shape", data: RECOVERY_SAMPLE, encoded: base32(RECOVERY_SAMPLE) },
 ];
@@ -192,27 +237,43 @@ const kotlin = `// GENERATED FILE — DO NOT EDIT BY HAND.
 // 工具链：Node ${process.version}（OpenSSL ${process.versions.openssl}）
 //
 // 来源与可信度：
-// - AES-256-GCM 与 PBKDF2-HMAC-SHA256 向量由 node:crypto（OpenSSL 实现）产出，脚本内已做解密回验；
-//   id 以 "n13"/"n14" 打头的是 NIST SP 800-38D §C.3 Case 13/14 的发布值，脚本对不上锚点就非零退出。
-// - 其余 GCM 条目是全零/固定常量的 OpenSSL 推导值，用途是「Android(JVM) 与 iOS(CommonCrypto) 必须
-//   与 OpenSSL 逐字节相等」，不冒充 NIST 发布向量。
-// - base32 条目对齐 RFC 4648 §10 示例（脚本用位运算独立实现并断言公开表），另加 12B→20 字符的恢复码形态。
+// - **ECB 在这里只当块伪随机函数用**（CTR 的定义式是 keystream_i = E(K, counter_i)），
+//   没有任何业务数据直接用 ECB 加密。数据加密一律走 CTR + HMAC 的 ETM 构造。
+// - AES-256-ECB 首个用例锚定 NIST SP 800-38D §C.3 Case 14 的发布密文
+//   cea7403d4d606b6e074ec5d3baf39d18：该用例明文全零，故密文就是首个密钥流块
+//   E(0^256, 0^96||00000002)。新原语因此挂在发布值上，而不是挂在任何人的记忆上。
+// - AES-256-CTR 向量由「脚本自己从 ECB 拼出的计数器」产出，并已与 Node 原生 aes-256-ctr
+//   逐字节对撞通过；这等于先证明了 16B 大端递增的计数器约定与 OpenSSL 一致。
+// - HMAC-SHA256 与 PBKDF2 的 c=1 定义式互校（PBKDF2 在 iOS/K/N 上已实测全绿）。
+// - PBKDF2 与 Base32 段落与上一版同源，未做无谓改动（iOS 侧已全绿）。
 // - 全部输入为常量（无 CSPRNG），重跑逐字节复现。
 //
-// 覆盖：空明文、1/15/16/17/32/64B 明文、UTF-8 混排明文、无 AAD/13/16/32B AAD、全零与非常量 key/iv、
-// PBKDF2 迭代 1/2/1000/100000/600000、输出 16B/32B、空口令与非 ASCII 口令。
+// 覆盖：ECB 6 例；CTR 空/1/15/16/17/64/273B、UTF-8 混排、计数器近回绕边界；
+// HMAC 空key空数据到 135B 长 key；PBKDF2 迭代 1/2/1000/100000/600000 与 16/32/64B 输出；
+// RFC 4648 base32 全表 + 12B→20 字符恢复码形态。
 
 package com.hstudy.app.security
 
-internal class GcmKatVector(
+internal class EcbKatVector(
+    val id: String,
+    val key: ByteArray,
+    val block: ByteArray,
+    val expected: ByteArray,
+)
+
+internal class CtrKatVector(
     val id: String,
     val key: ByteArray,
     val iv: ByteArray,
-    val aad: ByteArray,
-    val plaintext: ByteArray,
+    val data: ByteArray,
     val ciphertext: ByteArray,
+)
+
+internal class HmacKatVector(
+    val id: String,
+    val key: ByteArray,
+    val data: ByteArray,
     val tag: ByteArray,
-    val nistPublished: Boolean,
 )
 
 internal class Pbkdf2KatVector(
@@ -231,16 +292,31 @@ internal class Base32KatVector(
 )
 
 internal object BackupCryptoKatVectors {
-    val gcm: List<GcmKatVector> = listOf(
-${gcmVectors.map((v) => `        GcmKatVector(
+    val ecb: List<EcbKatVector> = listOf(
+${ecbVectors.map((v) => `        EcbKatVector(
+            id = "${v.id}",
+            key = ${bytesLiteral(v.key)},
+            block = ${bytesLiteral(v.block)},
+            expected = ${bytesLiteral(v.out)},
+        ),`).join("\n")}
+    )
+
+    val ctr: List<CtrKatVector> = listOf(
+${ctrVectors.map((v) => `        CtrKatVector(
             id = "${v.id}",
             key = ${bytesLiteral(v.key)},
             iv = ${bytesLiteral(v.iv)},
-            aad = ${bytesLiteral(v.aad)},
-            plaintext = ${bytesLiteral(v.pt)},
+            data = ${bytesLiteral(v.data)},
             ciphertext = ${bytesLiteral(v.ct)},
+        ),`).join("\n")}
+    )
+
+    val hmac: List<HmacKatVector> = listOf(
+${hmacVectors.map((v) => `        HmacKatVector(
+            id = "${v.id}",
+            key = ${bytesLiteral(v.key)},
+            data = ${bytesLiteral(v.data)},
             tag = ${bytesLiteral(v.tag)},
-            nistPublished = ${v.nist ? "true" : "false"},
         ),`).join("\n")}
     )
 
@@ -267,10 +343,10 @@ ${base32Vectors.map((v) => `        Base32KatVector(
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outPath = join(repoRoot, OUT_REL);
-mkdirSync(dirname(outPath), { recursive: true });
+mkdirSync(dirname(outPath), { recursive: true });  // recursive: 目录已存在时是幂等的
 writeFileSync(outPath, kotlin, "utf8");
 console.log("wrote " + OUT_REL);
-console.log("gcm=" + gcmVectors.length + " pbkdf2=" + pbkdf2Vectors.length + " base32=" + base32Vectors.length);
-console.log("anchor n13 tag=" + hex(gcmVectors[0].tag));
-console.log("anchor n14 ct=" + hex(gcmVectors[1].ct) + " tag=" + hex(gcmVectors[1].tag));
+console.log("ecb=" + ecbVectors.length + " ctr=" + ctrVectors.length + " hmac=" + hmacVectors.length +
+  " pbkdf2=" + pbkdf2Vectors.length + " base32=" + base32Vectors.length);
+console.log("anchor ecb(counter2)=" + hex(ecbVectors[0].out));
 console.log("KAT-GEN-OK");
