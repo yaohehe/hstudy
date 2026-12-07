@@ -69,6 +69,10 @@ jobs:
         run: python3 scripts/check_platform_leaks.py
       - name: commonMain/iosMain platform leak guard self-test (v3.3.4, blocking)
         run: python3 scripts/tests/check_platform_leaks_selftest.py
+      # iOS 测试腿（ios.yml）用棘轮判定：新增失败阻塞、白名单过期阻塞、结果缺失阻塞。
+      # 判定逻辑本身必须被测，否则它会退化成另一种「静默的绿」。
+      - name: iOS test ratchet self-test (v3.3.5, blocking)
+        run: python3 scripts/tests/ios_test_ratchet_selftest.py
       - name: Build debug app and instrumentation APKs
         # Runtime execution is handled by the Firebase Test Lab matrix; CI must at
         # least compile and package the full new instrumentation suite on every PR.

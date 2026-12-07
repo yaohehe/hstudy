@@ -53,13 +53,70 @@ CASES = [
         "android import in commonMain",
         "commonMain",
         "import android.content.Context",
-        ("android.* import in commonMain",),
+        ("android.* reference in a common source set",),
+    ),
+    # --- commonTest is compiled by every target too, so it carries the same blacklist ---
+    (
+        "stackTrace assignment in a commonTest fixture (the v3.3.4 DiagnosticsReporterTest leak)",
+        "commonTest",
+        "fun probe(error: Throwable) {\n    error.stackTrace = arrayOf()\n}",
+        ("Throwable.stackTrace",),
+    ),
+    (
+        "System::currentTimeMillis reference in commonTest",
+        "commonTest",
+        "class S { private val clock: () -> Long = System::currentTimeMillis }",
+        ("JVM System.*",),
+    ),
+    (
+        "android import in commonTest",
+        "commonTest",
+        "import android.content.Context",
+        ("android.* reference in a common source set",),
+    ),
+    (
+        "okio FileSystem.SYSTEM constant in commonTest is cross-platform",
+        "commonTest",
+        "val dir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / \"x\"\n"
+        "assertFalse(FileSystem.SYSTEM.exists(dir))",
+        None,
+    ),
+    (
+        "Clock.System.now in commonTest is cross-platform",
+        "commonTest",
+        "val now = Clock.System.now().toEpochMilliseconds()",
+        None,
+    ),
+    (
+        "android.permission text inside a string literal does not fire the commonTest rule",
+        "commonTest",
+        "assertFalse(manifest.contains(\"android.permission.USE_EXACT_ALARM\"))",
+        None,
     ),
     (
         "System.currentTimeMillis call",
         "commonMain",
         "val t = System.currentTimeMillis()",
         ("JVM System.*",),
+    ),
+    # --- JDK Map default methods, proved reachable by CI step 9 on head 01f1cfb ---
+    (
+        "MutableMap.putIfAbsent in commonTest (the DailyTaskSnapshotWriterTest leak)",
+        "commonTest",
+        "class F { val rows = mutableMapOf<String, Int>()\n    fun add(k: String, v: Int) { rows.putIfAbsent(k, v) } }",
+        ("MutableMap.putIfAbsent",),
+    ),
+    (
+        "MutableMap.computeIfAbsent in commonMain",
+        "commonMain",
+        "val m = mutableMapOf<String, Int>()\nfun g(k: String) = m.computeIfAbsent(k) { 0 }",
+        ("MutableMap.computeIfAbsent",),
+    ),
+    (
+        "Result.getOrDefault is a common API and must not fire",
+        "commonMain",
+        "val v = runCatching { 1 }.getOrDefault(0)",
+        None,
     ),
     (
         "System.exit call",

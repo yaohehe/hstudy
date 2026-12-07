@@ -1,0 +1,60 @@
+# iOS (Kotlin/Native) unit-test failures awaiting classification. Ratcheted by
+# scripts/ios_test_ratchet.py: a new failure blocks CI, and an entry that starts passing
+# also blocks CI until it is removed. This list is NOT a claim that these tests are fine -
+# it records that they have never been measured on iOS, and it may only shrink.
+#
+# Populated from CI run 47855814037 (head bd4b09b, 2026-12-07), which is the first run where
+# the iOS leg executed commonTest at all. Grouped by suspected cause, to be re-classified
+# into "environment assumption" vs "real iOS defect" as each is fixed:
+#   - *ManifestTest / SqliteBackupValidatorContractTest: read repo-relative files
+#     (src/androidMain/AndroidManifest.xml, composeApp/schemas) that do not resolve from the
+#     K/N test binary's working directory.
+#   - Pomodoro*/MemoryTrainingState*/LanguagePreference*/DataStore-touching tests: need a real
+#     data directory; the K/N test host has no app container, so Platform.dataDir has nowhere
+#     to point.
+#   - ui.* / platform.* / i18n.* : cause not yet examined.
+#
+# The crypto package (com.hstudy.app.security) is deliberately absent: it passed on iOS in the
+# same run, which is the whole point of the known-answer vectors.
+com.hstudy.app.data.backup.BackupPrivacyManifestTest.systemBackupIsDisabledSoPlaintextSnapshotCannotRideAlong
+com.hstudy.app.data.backup.SqliteBackupValidatorContractTest.validatorContractMatchesExportedUnreleasedV14Schema
+com.hstudy.app.data.focus.MemoryTrainingStateTest.dataStoreTransformsAreSerializedAndRejectStaleScreenTransitions
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.concurrentResumeDeposit_reusesOneFocusRowAndOneApproval
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.crashAfterClaim_resumeDeposit_recordsWithSavedDate_andNoBonusRepeat
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.crashAfterRecordBeforeCheckIn_resumeReusesSameSessionIdAndBizKey
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.doubleTrigger_concurrentRecover_exactlyOneWins
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.doubleTrigger_sameStaleSnapshot_claimLoserReturnsNull
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.doubleTrigger_sequentialRecover_onlyOneEntry
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.expiredFocusSession_settlesExactlyOneEntryAndClears
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.recover_expiredBreak_clearsSilently
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.recover_nowBeforeDeadline_keepsSessionRunning
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.recover_pausedSession_notFalselyExpiredByWallClock
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.settlementInFlight_newSessionAnchoredMidway_newAnchorSurvives
+com.hstudy.app.data.focus.PomodoroFocusSettlementTest.unanchoredWritesOnlyStartANewFocusAnchor
+com.hstudy.app.i18n.CurrentDisplayLanguageTest.explicitEnWinsOverChineseSystem
+com.hstudy.app.i18n.CurrentDisplayLanguageTest.explicitZhWinsOverEnglishSystem
+com.hstudy.app.i18n.CurrentDisplayLanguageTest.systemPreferenceResolvesChineseTags
+com.hstudy.app.i18n.CurrentDisplayLanguageTest.systemPreferenceResolvesOtherTags
+com.hstudy.app.i18n.LanguagePreferenceTest.languagePersistsAcrossReads
+com.hstudy.app.i18n.LanguagePreferenceTest.languageRewriteReplacesPreviousChoiceAndLocksWireFormat
+com.hstudy.app.i18n.ManualSyncCopyTest.readmeDescribesManualJsonFileSyncAndImportOnlyAnalyticsWithoutPairingClaims
+com.hstudy.app.i18n.StringsCopyTest.settingsCopyDiffers
+com.hstudy.app.platform.AnalyticsPreferenceTest.defaultsToEnabledAndPersistsToggle
+com.hstudy.app.platform.DiagnosticsWiringSourceTest.diagnosticsAreUsedByStabilityAndBackupFlows
+com.hstudy.app.platform.ExactAlarmManifestTest.useExactAlarmIsRemovedButScheduleExactAlarmRemains
+com.hstudy.app.ui.child.ChildHomeLifecycleSourceTest.childHomeUsesLifecycleCollectionAndDateKeyedEffects
+com.hstudy.app.ui.child.UserPreferencesBonusClaimCasTest.tryClaimDailyExcellentBonus_concurrentSameDay_exactlyOneWins_nextDayOpensAgain
+com.hstudy.app.ui.child.UserPreferencesBonusClaimCasTest.tryClaimStreakMilestone_concurrentDoubleClaim_exactlyOneWins
+com.hstudy.app.ui.child.UserPreferencesBonusClaimCasTest.tryClaimWeeklyChallenge_sameWeekOnce_newWeekAgain
+com.hstudy.app.ui.child.UserPreferencesD13CasTest.tryClaimDailyLuckyDraw_concurrentSameDay_exactlyOneWins_nextDayOpensAgain
+com.hstudy.app.ui.child.UserPreferencesD13CasTest.tryClaimReviewStreakMilestone_concurrentDoubleClaim_exactlyOneWins
+com.hstudy.app.ui.common.ChartSemanticsSourceTest.productionChartsExposeSemantics
+com.hstudy.app.ui.common.ChartSemanticsSourceTest.recurringMotionIsGuardedByReduceMotion
+com.hstudy.app.ui.navigation.AppNavigatorSaverTest.clearStackRestoresOnlyNewRoot
+com.hstudy.app.ui.navigation.AppNavigatorSaverTest.restoredNavigatorKeepsPopSemantics
+com.hstudy.app.ui.navigation.AppNavigatorSaverTest.savesAndRestoresOrderedStack
+com.hstudy.app.ui.navigation.AppNavigatorSaverTest.singleTopDoesNotDuplicateCurrentRoute
+com.hstudy.app.ui.navigation.NavigationRouteCoverageTest.everyClosedScreenRouteHasAnAppNavGraphBranch
+com.hstudy.app.ui.settings.SettingsTransparencySourceTest.settingsExposeVersionAndPrivacyWithoutStaleTranslationNote
+com.hstudy.app.ui.theme.AccessibilitySourceTest.compactFilterChipsHaveMinimumTouchTargets
+com.hstudy.app.ui.theme.AccessibilitySourceTest.decorativeStarIsNotExposedAsText

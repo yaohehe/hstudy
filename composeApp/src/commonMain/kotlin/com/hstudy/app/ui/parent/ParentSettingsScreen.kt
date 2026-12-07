@@ -8,6 +8,7 @@ import com.hstudy.app.ui.theme.WindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import com.hstudy.app.platform.Platform
 import com.hstudy.app.platform.ShareResult
 import com.hstudy.app.platform.platformAppVersion
 import com.hstudy.app.platform.restartApp
+import com.hstudy.app.security.SealedBackup
 import com.hstudy.app.ui.common.HStudyTopBar
 import com.hstudy.app.ui.common.minimumTouchTarget
 import com.hstudy.app.ui.common.ReminderPermissionCard
@@ -59,6 +61,14 @@ fun ParentSettingsScreen(
     var isImportingBackup by remember { mutableStateOf(false) }
     var restoreCompleted by remember { mutableStateOf(false) }
     var showPrivacySummary by remember { mutableStateOf(false) }
+    // v3.3.5 P0-2 备份加密：导出前问家长密码、封存后展示恢复码、导入时解锁
+    var showExportSecretDialog by remember { mutableStateOf(false) }
+    var exportSecretInput by remember { mutableStateOf("") }
+    var exportSecretError by remember { mutableStateOf<String?>(null) }
+    var pendingSealed by remember { mutableStateOf<SealedBackup?>(null) }
+    var pendingImportText by remember { mutableStateOf<String?>(null) }
+    var importSecretInput by remember { mutableStateOf("") }
+    var importSecretError by remember { mutableStateOf<String?>(null) }
     val appVersion = remember { platformAppVersion() }
 
     // 导入孩子进度报告：跨平台改用 Platform.fileSharer 文本选择器
@@ -82,6 +92,52 @@ fun ParentSettingsScreen(
                 )
             }
             isTransferring = false
+        }
+    }
+
+    // 封存与分享刻意分两步：恢复码必须在文件发出之前被用户抄下。合并成一步的话，
+    // 恢复码会在无人记录的情况下被发出去，而忘记家长密码时它是解开备份的唯一出路。
+    val sealForExport: (String?) -> Unit = { secret ->
+        scope.launch {
+            isBackingUp = true
+            showExportSecretDialog = false
+            BackupHelper.sealBackup(secret).fold(
+                onSuccess = { sealed -> pendingSealed = sealed },
+                onFailure = {
+                    DiagnosticsReporter.recordNonFatal("backup", it)
+                    snackbarHostState.showSnackbar(
+                        strings.backupFailureMessage(
+                            it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
+                        )
+                    )
+                }
+            )
+            isBackingUp = false
+        }
+    }
+
+    val installBackup: (String, String?) -> Unit = { text, secret ->
+        scope.launch {
+            isImportingBackup = true
+            pendingImportText = null
+            BackupHelper.importBackup(text, secret).fold(
+                onSuccess = { outcome ->
+                    if (outcome.legacyPlaintext) {
+                        // v1 明文备份照旧可用，但必须说清它没加密，否则用户以为自己已有安全备份。
+                        snackbarHostState.showSnackbar(strings.legacyBackupImportedWarning)
+                    }
+                    showRestoreConfirm = true
+                },
+                onFailure = {
+                    DiagnosticsReporter.recordNonFatal("restore", it)
+                    snackbarHostState.showSnackbar(
+                        strings.restoreFailureMessage(
+                            it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
+                        )
+                    )
+                }
+            )
+            isImportingBackup = false
         }
     }
 
@@ -200,26 +256,14 @@ fun ParentSettingsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = {
-                                        scope.launch {
-                                            BackupHelper.shareBackup().fold(
-                                                onSuccess = { result ->
-                                                    val message = when (result) {
-                                                        ShareResult.Presented -> strings.sharePresentedMessage
-                                                        ShareResult.Completed -> strings.shareCompletedMessage
-                                                        ShareResult.Cancelled -> strings.shareCancelledMessage
-                                                        is ShareResult.Failed -> strings.shareFailedMessage(result.message)
-                                                    }
-                                                    snackbarHostState.showSnackbar(message)
-                                                },
-                                                onFailure = {
-                                                    DiagnosticsReporter.recordNonFatal("restore", it)
-                                                    snackbarHostState.showSnackbar(
-                                                        strings.backupFailureMessage(
-                                                            it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
-                                                        )
-                                                    )
-                                                }
-                                            )
+                                        // 应用只存家长密码摘要，取不到明文，所以导出时必须现问；
+                                        // 本机未设家长密码时只生成恢复码单槽。
+                                        if (hasPassword) {
+                                            exportSecretInput = ""
+                                            exportSecretError = null
+                                            showExportSecretDialog = true
+                                        } else {
+                                            sealForExport(null)
                                         }
                                     },
                                     enabled = !isBackingUp && BackupHelper.hasBackup(),
@@ -230,19 +274,30 @@ fun ParentSettingsScreen(
                                     onClick = {
                                         scope.launch {
                                             isImportingBackup = true
-                                            val result = BackupHelper.importBackup()
+                                            val picked = BackupHelper.pickBackupText()
                                             isImportingBackup = false
-                                            result.fold(
-                                                onSuccess = { showRestoreConfirm = true },
-                                                onFailure = {
-                                                    DiagnosticsReporter.recordNonFatal("restore", it)
+                                            val text = picked.getOrNull()
+                                            when {
+                                                text == null -> {
+                                                    picked.exceptionOrNull()?.let {
+                                                        DiagnosticsReporter.recordNonFatal("restore", it)
+                                                    }
                                                     snackbarHostState.showSnackbar(
                                                         strings.restoreFailureMessage(
-                                                            it.message?.let { raw -> SyncDiagnosticAdapter.localize(raw, displayLanguage) }
+                                                            picked.exceptionOrNull()?.message?.let { raw ->
+                                                                SyncDiagnosticAdapter.localize(raw, displayLanguage)
+                                                            }
                                                         )
                                                     )
                                                 }
-                                            )
+                                                // v2 要先解锁；v1 明文直接装，装完再警告。
+                                                BackupHelper.requiresSecret(text) -> {
+                                                    importSecretInput = ""
+                                                    importSecretError = null
+                                                    pendingImportText = text
+                                                }
+                                                else -> installBackup(text, null)
+                                            }
                                         }
                                     },
                                     enabled = !isImportingBackup,
@@ -280,6 +335,165 @@ fun ParentSettingsScreen(
                                 }) { Text(strings.restoreConfirmButton) }
                             },
                             dismissButton = { TextButton(onClick = { showRestoreConfirm = false }) { Text(common.cancelButton) } }
+                        )
+                    }
+                    if (showExportSecretDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showExportSecretDialog = false },
+                            title = { Text(strings.exportSecretDialogTitle) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        strings.exportSecretDialogNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OutlinedTextField(
+                                        value = exportSecretInput,
+                                        onValueChange = { exportSecretInput = it; exportSecretError = null },
+                                        label = { Text(strings.secretInputLabel) },
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    exportSecretError?.let {
+                                        Text(it, color = Color.Red, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                // 600k+100k 两次 PBKDF2 在低端机上是数秒级：进行态与禁用必须有，
+                                // 否则用户只会重复把哈希塞进同一条队列。
+                                Button(
+                                    enabled = !isBackingUp,
+                                    onClick = {
+                                        if (exportSecretInput.isEmpty()) {
+                                            exportSecretError = strings.secretEmptyError
+                                        } else {
+                                            sealForExport(exportSecretInput)
+                                        }
+                                    },
+                                ) {
+                                    if (isBackingUp) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    } else {
+                                        Text(strings.passwordOkButton)
+                                    }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showExportSecretDialog = false }) { Text(common.cancelButton) }
+                            },
+                        )
+                    }
+                    pendingSealed?.let { sealed ->
+                        AlertDialog(
+                            onDismissRequest = { pendingSealed = null },
+                            title = { Text(strings.recoveryCodeDialogTitle) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        strings.recoveryCodeDialogNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    // 按 5 字符分组显示，方便人手抄写；不提供复制按钮是刻意的——
+                                    // 目的就是把恢复码留在纸上而不是剪贴板里。
+                                    Text(
+                                        sealed.recoveryCode.chunked(5).joinToString("-"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                Button(onClick = {
+                                    pendingSealed = null
+                                    scope.launch {
+                                        BackupHelper.shareSealed(sealed).fold(
+                                            onSuccess = { result ->
+                                                val message = when (result) {
+                                                    ShareResult.Presented -> strings.sharePresentedMessage
+                                                    ShareResult.Completed -> strings.shareCompletedMessage
+                                                    ShareResult.Cancelled -> strings.shareCancelledMessage
+                                                    is ShareResult.Failed -> strings.shareFailedMessage(result.message)
+                                                }
+                                                snackbarHostState.showSnackbar(message)
+                                            },
+                                            onFailure = {
+                                                DiagnosticsReporter.recordNonFatal("backup", it)
+                                                snackbarHostState.showSnackbar(
+                                                    strings.backupFailureMessage(
+                                                        it.message?.let { raw ->
+                                                            SyncDiagnosticAdapter.localize(raw, displayLanguage)
+                                                        }
+                                                    )
+                                                )
+                                            }
+                                        )
+                                    }
+                                }) { Text(strings.recoveryCodeConfirmButton) }
+                            },
+                            dismissButton = {
+                                // 取消即放弃：文件没有被分享出去，用户可以在抄好之后重来一次。
+                                TextButton(onClick = { pendingSealed = null }) { Text(common.cancelButton) }
+                            },
+                        )
+                    }
+                    pendingImportText?.let { text ->
+                        AlertDialog(
+                            onDismissRequest = { pendingImportText = null },
+                            title = { Text(strings.importSecretDialogTitle) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        strings.importSecretDialogNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OutlinedTextField(
+                                        value = importSecretInput,
+                                        onValueChange = { importSecretInput = it; importSecretError = null },
+                                        label = { Text(strings.secretInputLabel) },
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    importSecretError?.let {
+                                        Text(it, color = Color.Red, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    enabled = !isImportingBackup,
+                                    onClick = {
+                                        if (importSecretInput.isEmpty()) {
+                                            importSecretError = strings.secretEmptyError
+                                        } else {
+                                            installBackup(text, importSecretInput)
+                                        }
+                                    },
+                                ) {
+                                    if (isImportingBackup) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    } else {
+                                        Text(strings.passwordOkButton)
+                                    }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingImportText = null }) { Text(common.cancelButton) }
+                            },
                         )
                     }
                     if (restoreCompleted) {

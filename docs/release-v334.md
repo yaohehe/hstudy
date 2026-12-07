@@ -57,10 +57,12 @@
 - 返工的过程性成因：第一轮 CI 日志只截取了前 40 行，commonMain 报错会中止编译、把 iosMain 的错误挡在
   其后，因此一轮只修掉一处；第二轮起改为一次取全全部编译错误行、全量静态扫描 commonMain/iosMain 的
   JVM-only 符号并核对同轮其余源码集/桥文件，第 2、3 处与第 4 处才分别收口。
-- 防回归：新增静态闸门 `scripts/check_platform_leaks.py`（含 29 例自测
+- 防回归：新增静态闸门 `scripts/check_platform_leaks.py`（含 35 例自测
   `scripts/tests/check_platform_leaks_selftest.py`），剥离注释/字符串后文本扫描已知 JVM-only 符号与不存在
   的 UIKit 绑定类型，已登记进 `android.yml` 与 `release.yml` 的 verify，作为阻塞项；该类泄漏此后不再依赖
-  macOS 容量恰好可用才能发现。
+  macOS 容量恰好可用才能发现。闸门覆盖 `commonMain`/`commonTest`/`iosMain` 三个源码集——`commonTest`
+  是后续补上的：`Throwable.stackTrace` 那一轮同时存在于 commonMain 实现与 commonTest 夹具
+  （`stackTrace = arrayOf(...)`），只扫 commonMain 时夹具留在树中闸门仍打印 OK。
 - 验证边界：Kotlin/Native 与 Xcode 均无法在 Windows 本地跑。第三轮 CI（run `47121956961`，headSha
   `0d91697`）已证明第 1–3 处修复生效（`Compile Kotlin for all iOS targets` 通过，全量日志 0 条 Kotlin
   `e:` 错误）；第五轮 CI（run `47130891181`，headSha `0c3302b`，经 owner 会话 workflow_dispatch 补跑，

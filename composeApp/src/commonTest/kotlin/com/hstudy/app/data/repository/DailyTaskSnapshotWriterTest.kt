@@ -83,7 +83,10 @@ class DailyTaskSnapshotWriterTest {
 
         override suspend fun insertIfAbsent(snapshot: DailyTaskSnapshotEntity) {
             inserts++
-            rows.putIfAbsent(snapshot.date, snapshot)
+            // 不用 MutableMap.putIfAbsent：它是 JDK 默认方法，common 源码集里没有，
+            // 只有把 commonTest 编成 Kotlin/Native 才会暴露（CI step 9 实测）。
+            val date = snapshot.date
+            if (date !in rows) rows[date] = snapshot
         }
     }
 

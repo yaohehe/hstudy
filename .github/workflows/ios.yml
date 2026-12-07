@@ -30,6 +30,24 @@ jobs:
         run: xcodebuild -version && xcrun simctl list runtimes | grep -i ios || true
       - name: Compile Kotlin for all iOS targets
         run: ./gradlew :composeApp:compileKotlinIosX64 :composeApp:compileKotlinIosArm64 :composeApp:compileKotlinIosSimulatorArm64 --no-daemon --stacktrace
+      - name: Run Kotlin tests on Kotlin/Native (iosSimulatorArm64)
+        # 没有这一步，CI 的 iOS 腿只编译：密码学 known-answer 向量在 Android/JVM 上跑过，
+        # 在 CommonCrypto 上从未执行过，"iOS 侧已验证"就是空话。K/N 的 iOS 模拟器测试是宿主二进制，
+        # 不需要启动模拟器，因此代价只是一次 link。
+        # 它同时会把藏在 cinterop 中止后面的 iosMain 编译错误一次性摊开。
+        run: |
+          # 42 个从未在 Kotlin/Native 上执行过的历史测试红在环境假设上（仓库相对路径、
+          # 没有 app 容器；见 scripts/ios_known_failures.txt）。因此这里让 gradle 自由失败，
+          # 由棘轮脚本来判定：新增失败阻塞、白名单里有测试已转绿也阻塞（名单只许变短）、
+          # 结果目录缺失同样阻塞——否则任务崩溃会被读成通过。
+          ./gradlew :composeApp:iosSimulatorArm64Test --no-daemon --stacktrace \
+            || echo "gradle_exit=$?" | tee -a ios-test-status.txt
+          python3 scripts/ios_test_ratchet.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HStudy-ios-kotlin-test-results
+          path: composeApp/build/test-results/iosSimulatorArm64Test/
       - name: Build Kotlin framework for iOS Simulator
         # gradle.properties 里 kotlin.native.toolchain.enabled=false：
         # 走 legacy 的 ~/.konan 工具链，避免 kspKotlinIos* 以 in-process 方式加载
@@ -52,17 +70,32 @@ jobs:
         # 回归闸门（task 46）：证明 .app 能装能起，且启动后不因未捕获异常崩溃。
         # 本轮修复：Info.plist 缺 CADisableMinimumFrameDurationOnPhone → Compose PlistSanityCheck
         # 抛未捕获 Kotlin 异常 → SIGABRT（约启动后 60s，延迟自检触发）；这里同时断言之。
-        # 语义：模拟器基础设施抖动（无设备/装不上）判 SKIP、不红；App 真崩了才红。
+        # 语义：模拟器基础设施抖动（无设备/装不上/起不来）判 SKIP、不红；App 真崩了才红。
+        # SKIP 必须如实输出 SKIP，不得复用 PASS 文案：tag `eeb6961` 那一轮 launched=0 却打印
+        # SMOKE_RESULT=PASS，使「iOS Build 全绿」无法自证运行时存活。判定同时写入 step summary，
+        # 免得每次追溯结论都要下载整份日志。
+        # 本轮修正（run 47866562798 attempt 2）：pgrep -x iosApp 全程失配而 App 实际在跑，
+        # 于是 ① PID 探测加 ps basename 一路并自诊断；② 不再把「PID 没观测到」一律当基础设施抖动——
+        #    terminate 成功即证明存活（PASS），terminate 失败且 console 有 App 输出即「起来过又退了」（FAIL）。
         run: |
           set -e
+          SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
           # 直接用 runner 上已存在的可用模拟器：devicetypes/runtimes 的 JSON 形状随 Xcode 版本变化，
           # 解析键名不可靠，这里退化为文本列表里第一个 iPhone 设备的 UDID。
           UDID=$(xcrun simctl list devices available | grep -m1 iPhone | grep -Eo '[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}')
-          if [ -z "$UDID" ]; then echo "SMOKE_RESULT=SKIP (no simulator device)"; exit 0; fi
+          if [ -z "$UDID" ]; then
+            echo "SMOKE_RESULT=SKIP (no simulator device)"
+            echo "iOS simulator smoke: **SKIP** — no simulator device on this runner (runtime liveness NOT proven)" >> "$SUMMARY"
+            exit 0
+          fi
           echo "simulator=$UDID"
           xcrun simctl boot "$UDID" 2>/dev/null || echo "SMOKE: boot returned non-zero (device may already be booted)"
           APP=$(find build/ios/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -1)
-          if ! xcrun simctl install "$UDID" "$APP"; then echo "SMOKE_RESULT=SKIP (install failed: infra)"; exit 0; fi
+          if ! xcrun simctl install "$UDID" "$APP"; then
+            echo "SMOKE_RESULT=SKIP (install failed: infra)"
+            echo "iOS simulator smoke: **SKIP** — simctl install failed (runtime liveness NOT proven)" >> "$SUMMARY"
+            exit 0
+          fi
           # 断言打包进 .app 的 Info.plist 带修复键（防止 plist 未参与构建或被覆盖）
           plutil -p "$APP/Info.plist" > app_infoplist.txt 2>&1 || true
           PLIST_OK=1
@@ -75,16 +108,27 @@ jobs:
           # --console-pty 捕获 App 自身 stderr（Kotlin/Native 未捕获异常先打印栈再 abort）
           ( xcrun simctl launch --console-pty "$UDID" com.hstudy.app.ios > app_console.log 2>&1 ) &
           CONSOLE_JOB=$!
-          # PID 走宿主进程名：--console-pty 会把 simctl 自己的 "bundleid: pid" 行缓冲到末尾，解析 app_console.log 不可靠。
+          # PID 必须拿到，否则「启动过」无从断言。两路探测并记录命中哪一路：
+          # run 47866562798 attempt 2 里 pgrep -x iosApp 20 秒轮询全空，而 App 确实在跑
+          # （simctl 自报 com.hstudy.app.ios: 57005、console 有 iosApp[57005:…]）。
+          # 最可能是模拟器 App 在宿主进程表里的名字是可执行文件全路径，-x 精确匹配因此永不命中；
+          # 这在 Windows 上无从证伪，所以把 ps 的候选行原样入日志，下一跑即可定性。
           PID=""
+          PID_METHOD=""
           for _try in $(seq 1 20); do
-            PID=$(pgrep -x iosApp | head -1 || true)
-            [ -n "$PID" ] && break
+            p=$(pgrep -x iosApp 2>/dev/null | head -1 || true)
+            if [ -n "$p" ]; then PID="$p"; PID_METHOD="pgrep-x"; break; fi
+            # comm 可能是全路径，也可能在路径里带空格：整行去掉 pid 后再取 basename。
+            p=$(ps -Ao pid=,comm= 2>/dev/null \
+                | awk '{ pid=$1; $1=""; sub(/^ +/, ""); n=$0; sub(/.*\//, "", n); if (n == "iosApp") { print pid; exit } }' || true)
+            if [ -n "$p" ]; then PID="$p"; PID_METHOD="ps-basename"; break; fi
             sleep 1
           done
+          echo "=== ps candidates (comm contains iosApp) ==="
+          ps -Ao pid=,comm= 2>/dev/null | grep -i iosApp | head -10 || true
           APP_LAUNCHED=0
           [ -n "$PID" ] && APP_LAUNCHED=1
-          echo "host_pid=$PID launched=$APP_LAUNCHED"
+          echo "host_pid=$PID launched=$APP_LAUNCHED method=${PID_METHOD:-none}"
           # 逐秒记录存活/死亡（宿主 ps 才权威；launchctl list 会留陈旧条目）
           if [ "$APP_LAUNCHED" = "1" ]; then
             (
@@ -100,7 +144,7 @@ jobs:
             ) > liveness.log 2>&1 &
             LIVE_PID=$!
           else
-            echo "PID empty; app did not launch" > liveness.log
+            echo "PID never observed by pgrep -x / ps basename within 20s" > liveness.log
           fi
           sleep "$OBSERVE"
           [ -n "${LIVE_PID:-}" ] && { wait "$LIVE_PID" 2>/dev/null || true; }
@@ -112,7 +156,15 @@ jobs:
           cat liveness.log
           xcrun simctl io "$UDID" screenshot smoke.png
           ls -la smoke.png
-          xcrun simctl terminate "$UDID" com.hstudy.app.ios 2>/dev/null || echo "SMOKE: terminate skipped (already gone)"
+          # terminate 的成败本身就是一条不依赖进程名的存活证据：能终止 ⇒ App 此刻还在跑；
+          # 终止失败 ⇒ App 已经不在了。旧版把它整条吞掉，等于丢掉了唯一能救「检测器失配」的信号。
+          TERMINATE_OK=0
+          if xcrun simctl terminate "$UDID" com.hstudy.app.ios > terminate.log 2>&1; then
+            TERMINATE_OK=1
+          fi
+          echo "=== terminate ==="
+          cat terminate.log || true
+          echo "terminate_ok=$TERMINATE_OK"
           sleep 2; kill "$CONSOLE_JOB" 2>/dev/null || true; wait "$CONSOLE_JOB" 2>/dev/null || true
           # 定向抓终止原因：旧版宽 grep+tail 被 nsurlsessiond 噪声淹没，这里改用 bundle id / SpringBoard 谓词
           {
@@ -142,22 +194,56 @@ jobs:
           echo "=== app console (head 300) ==="
           head -300 app_console.log || true
           # 硬断言：只有"确实启动过"才判定成败；未启动 = 模拟器基础设施抖动，SKIP 不红。
+          # 「PID 没观测到」不等于「没启动过」：console 里有 App 自身输出就说明它起来过。
+          # 旧逻辑把「启动后立刻退」和「基础设施抖动」一起归为 SKIP 绿，那正是最该红的场景。
+          CONSOLE_SHOWS_APP=0
+          if grep -qE 'com\.hstudy\.app\.ios: [0-9]+|iosApp\[|\[HStudy/' app_console.log 2>/dev/null; then
+            CONSOLE_SHOWS_APP=1
+          fi
+          echo "console_shows_app_output=$CONSOLE_SHOWS_APP"
           SMOKE_FAIL=0
+          SMOKE_SKIPPED=0
           [ "$PLIST_OK" = "1" ] || SMOKE_FAIL=1
           if [ "$APP_LAUNCHED" = "1" ]; then
             if grep -q "Uncaught Kotlin exception" app_console.log; then
               echo "SMOKE_FAIL: uncaught Kotlin exception present in app console"; SMOKE_FAIL=1
             fi
             if [ "$APP_ALIVE" = "1" ]; then
-              echo "SMOKE_CHECK: app still ALIVE after ${OBSERVE}s"
+              echo "SMOKE_CHECK: app still ALIVE after ${OBSERVE}s (pid method=${PID_METHOD:-none})"
             else
               echo "SMOKE_FAIL: app died within ${OBSERVE}s"; SMOKE_FAIL=1
             fi
+          elif [ "$TERMINATE_OK" = "1" ]; then
+            # 检测器没看见 PID，但 simctl 能把它终止 ⇒ 它确实活着。只保留崩溃断言。
+            if grep -q "Uncaught Kotlin exception" app_console.log; then
+              echo "SMOKE_FAIL: uncaught Kotlin exception present in app console"; SMOKE_FAIL=1
+            else
+              echo "SMOKE_CHECK: PID detector blind (pgrep/ps found nothing) but simctl terminate succeeded — app was alive at snapshot"
+            fi
+          elif [ "$CONSOLE_SHOWS_APP" = "1" ]; then
+            echo "SMOKE_FAIL: app console shows it ran, yet it was already gone at terminate — started then exited"
+            SMOKE_FAIL=1
           else
-            echo "SMOKE_SKIP: app did not launch — treating as infra, not failing"
+            echo "SMOKE_SKIP: no PID, terminate failed, and console has no app output — treating as infra, not failing"
+            SMOKE_SKIPPED=1
           fi
           xcrun simctl shutdown "$UDID" || true
-          if [ "$SMOKE_FAIL" = "1" ]; then echo "SMOKE_RESULT=FAIL"; exit 1; else echo "SMOKE_RESULT=PASS"; fi
+          # 三态收口：断言失败/真崩 = FAIL 且红；全程没拿到 PID = SKIP 且绿但明示未证明；只有启动并存活才 PASS。
+          if [ "$SMOKE_FAIL" = "1" ]; then
+            echo "SMOKE_RESULT=FAIL"
+            echo "iOS simulator smoke: **FAIL** — see liveness.log / app_console.log / crashreport_content.txt" >> "$SUMMARY"
+            exit 1
+          elif [ "$SMOKE_SKIPPED" = "1" ]; then
+            echo "SMOKE_RESULT=SKIP (app never observed)"
+            echo "iOS simulator smoke: **SKIP** — no PID, terminate failed and console has no app output: app never started (runtime liveness NOT proven)" >> "$SUMMARY"
+          else
+            echo "SMOKE_RESULT=PASS"
+            if [ "$APP_LAUNCHED" = "1" ]; then
+              echo "iOS simulator smoke: **PASS** — installed, launched, alive ${OBSERVE}s (pid method=${PID_METHOD:-none}), no uncaught Kotlin exception" >> "$SUMMARY"
+            else
+              echo "iOS simulator smoke: **PASS** — installed, launched, alive at snapshot (proven by simctl terminate; PID detector found nothing), no uncaught Kotlin exception" >> "$SUMMARY"
+            fi
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -170,3 +256,4 @@ jobs:
             app_unified.log
             crashlist.txt
             crashreport_content.txt
+            terminate.log
