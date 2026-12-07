@@ -9,8 +9,6 @@ headers = Foundation/Foundation.h
 #import <CommonCrypto/CommonKeyDerivation.h>
 #import <CommonCrypto/CommonRandom.h>
 
-#endif
-
 NS_ASSUME_NONNULL_BEGIN
 
 // 只索引 Foundation：Xcode 26.5 模拟器 SDK 的 UIKit 伞头文件里
