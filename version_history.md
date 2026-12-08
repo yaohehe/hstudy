@@ -1,5 +1,18 @@
 # HStudy 版本更新记录
 
+## v3.3.5 (未发布)
+**加密导出信封（P0-2）+ iOS 运行时证据（K/N 测试棘轮与三态 smoke）——发布物准备中**
+
+> **发布状态**：未发布。功能与 iOS 证据经 PR #10 于 2026-12-07 合并为 `ae3f6d5`；本条目与版本戳属发布准备，tag、GitHub Release、Test Lab 证据与站点 changelog 均未执行，等待明确授权。
+> 规格见 `docs/backup-encryption-v2.md`，发布说明见 `docs/release-v335.md`。
+
+- 备份加密：导出改为信封 v2——每次导出随机 DEK，AES-256-GCM 加密后分别用 PBKDF2(家长口令, 600k) 与 PBKDF2(恢复码, 100k) 包裹；AAD 绑定槽位、方案、salt 与 iv；不设 kid。v1 明文信封仍可导入并提示重新导出。
+- 关闭系统备份通道：`allowBackup=false`，设备/云端自动恢复不再携带明文快照与 DataStore；换机改用导出/导入。
+- iOS 腿从「只编译」变为「真执行」：新增 `iosSimulatorArm64Test` 与棘轮脚本（新增失败阻塞、白名单转绿阻塞、结果目录缺失阻塞）；模拟器 smoke 改为 FAIL/SKIP/PASS 三态并写入 step summary。
+- 已分类的未测量面：42 条 K/N 失败全部为测试侧或宿主侧原因，其中 25 条属「K/N 测试宿主没有 app 容器」，即番茄结算、奖励 CAS、语言偏好与统计开关从未在 iOS 上执行过。
+- versionCode 30305 / versionName 3.3.5（build.gradle.kts、Info.plist、pbxproj 四处版本戳同步）。
+
+
 ## v3.3.4 (2026-12-04)
 **稳定性整改发布批（P0/P1 缺陷、无障碍、备份迁移、生命周期、Crashlytics/Performance 与 R8）——已发布**
 

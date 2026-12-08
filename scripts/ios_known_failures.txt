@@ -1,21 +1,50 @@
-# iOS (Kotlin/Native) unit-test failures awaiting classification. Ratcheted by
-# scripts/ios_test_ratchet.py: a new failure blocks CI, and an entry that starts passing
-# also blocks CI until it is removed. This list is NOT a claim that these tests are fine -
-# it records that they have never been measured on iOS, and it may only shrink.
+# iOS (Kotlin/Native) unit-test failures, classified. Ratcheted by scripts/ios_test_ratchet.py:
+# a new failure blocks CI, and an entry that starts passing also blocks CI until it is removed.
+# This list is NOT a claim that these tests are fine - it records that they have never been measured
+# on iOS, and it may only shrink.
 #
-# Populated from CI run 47855814037 (head bd4b09b, 2026-12-07), which is the first run where
-# the iOS leg executed commonTest at all. Grouped by suspected cause, to be re-classified
-# into "environment assumption" vs "real iOS defect" as each is fixed:
-#   - *ManifestTest / SqliteBackupValidatorContractTest: read repo-relative files
-#     (src/androidMain/AndroidManifest.xml, composeApp/schemas) that do not resolve from the
-#     K/N test binary's working directory.
-#   - Pomodoro*/MemoryTrainingState*/LanguagePreference*/DataStore-touching tests: need a real
-#     data directory; the K/N test host has no app container, so Platform.dataDir has nowhere
-#     to point.
-#   - ui.* / platform.* / i18n.* : cause not yet examined.
+# Classification completed 2026-12-08 from run 47935193693 (head 34b9652, job 147033856559):
+# 489 executed, 42 failed, 42 allowlisted, 0 new, 0 allowlisted-turned-green. Every entry below was
+# classified from its own JUnit failure message, not inferred. None of the 42 is a real iOS product
+# defect; all are test-side or host-side, in four groups:
 #
-# The crypto package (com.hstudy.app.security) is deliberately absent: it passed on iOS in the
-# same run, which is the whole point of the known-answer vectors.
+#   A. Repo-relative file lookups that do not resolve from the K/N test binary's working directory (12)
+#      - AndroidManifest.xml: BackupPrivacyManifestTest, ExactAlarmManifestTest
+#      - README.md: ManualSyncCopyTest
+#      - schemas/com.hstudy.app.data.local.AppDatabase/14.json, reached through `.first { exists }`
+#        and therefore failing as NoSuchElementException: SqliteBackupValidatorContractTest
+#      - Kotlin sources: DiagnosticsWiringSourceTest, ChildHomeLifecycleSourceTest,
+#        ChartSemanticsSourceTest (x2), NavigationRouteCoverageTest, SettingsTransparencySourceTest,
+#        AccessibilitySourceTest (x2)
+#      These assertions therefore only ever run on Android/JVM. On iOS they are a coverage gap.
+#
+#   B. No app container on the K/N test host, so DataStore/OkioStorage cannot get an absolute path (25)
+#      "OkioStorage requires absolute paths": PomodoroFocusSettlementTest (x12),
+#      CurrentDisplayLanguageTest (x4), UserPreferencesBonusClaimCasTest (x3),
+#      UserPreferencesD13CasTest (x2), LanguagePreferenceTest (x2), MemoryTrainingStateTest (x1),
+#      AnalyticsPreferenceTest (x1)
+#      This is the largest unmeasured surface: pomodoro settlement, bonus CAS, language preference and
+#      the analytics toggle have never executed on iOS.
+#
+#   C. Assertion not portable to Kotlin/Native; product behaviour is correct (4)
+#      AppNavigatorSaverTest (x4): assertEquals(listOf(...), restored.backStack) compares a List with a
+#      SnapshotStateList. Contents are identical in all four failures; K/N's SnapshotStateList has no
+#      content equality, so the assertion fails on type, not on value. Fix is `.toList()` on the
+#      actual side.
+#
+#   D. Test helper depends on JVM lambda toString (1)
+#      StringsCopyTest.settingsCopyDiffers: staticCopyValues() parses root.toString() and drops
+#      function-typed members with `!value.contains("Lambda")`. JVM indy lambdas render as
+#      `$$Lambda$...`; Kotlin/Native lambdas do not, so 14 function/computed members
+#      (versionValue, backupFailureMessage, restoreFailureMessage, shareFailedMessage,
+#      exportFailedMessage, childProgressImportFailedMessage, progressCardTitle, progressSnapshotNote,
+#      streakDaysValue, progressFocusMinutesValue, completionsValue, todayCheckinsValue,
+#      deviceNameSavedMessage, deviceNameDisplayLabel) leak into the "static field" set and the closure
+#      assertion fails. SettingsStrings is a single commonMain data class with no expect/actual, so the
+#      zh/en field set cannot differ by platform - this is not a copy defect.
+#
+# The crypto package (com.hstudy.app.security) is deliberately absent: its known-answer vectors pass on
+# Kotlin/Native, which is the whole point of the iOS leg.
 com.hstudy.app.data.backup.BackupPrivacyManifestTest.systemBackupIsDisabledSoPlaintextSnapshotCannotRideAlong
 com.hstudy.app.data.backup.SqliteBackupValidatorContractTest.validatorContractMatchesExportedUnreleasedV14Schema
 com.hstudy.app.data.focus.MemoryTrainingStateTest.dataStoreTransformsAreSerializedAndRejectStaleScreenTransitions

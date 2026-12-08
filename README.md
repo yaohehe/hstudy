@@ -22,7 +22,7 @@ HStudy provides a **parent** role and a **child** role on one device:
 - **Focus** — pomodoro timer with breathing guide, break cycles and a Schulte-grid focus trainer.
 - **Mistake review** — spaced review with daily reminders and active-recall flows.
 - **Rewards** — lucky draw, pet care, wish goals with point deposits, weekly learning report.
-- **Manual JSON file sync** — export and share a parent-settings JSON file, then import it on the child device; export and share a child-progress JSON file, then import it on the parent device. No live connection is required. Full backup & restore are also available.
+- **Manual JSON file sync** — export and share a parent-settings JSON file, then import it on the child device; export and share a child-progress JSON file, then import it on the parent device. No live connection is required. Full backup & restore are also available. **Since v3.3.5 a full backup is encrypted:** export asks for the parent password and shows a one-time recovery code, and importing needs either one of them.
 - **Bilingual UI** — 中文 / English, switchable at runtime (parent settings), system-default aware.
 
 ### Platforms & downloads
@@ -77,6 +77,10 @@ HStudy is free. If it helps your family, you can support development via
 history in [version_history.md](version_history.md). Room schema v14 with v1→v14 migrations;
 upgrades preserve all existing data.
 
+**No system backup (v3.3.5+):** Android `allowBackup` is off, so device-to-device and cloud
+auto-restore no longer carry your data. Moving to a new phone means exporting a backup on the old
+phone and importing it on the new one. Plaintext backups exported by v3.3.4 and earlier still import.
+
 **Upgrading from v2 (v3.2.1+):** releases since v3.2.1 carry a signing-key rotation
 (original v2 debug key → current release key, APK Signature Scheme v3 lineage). Devices
 running v2 (debug-signed) or v3.x on Android 9+ can install over the existing app without
@@ -95,7 +99,7 @@ HStudy 在同一台设备上提供**家长**与**孩子**两种身份：
 - **专注**——番茄钟（呼吸引导、休息循环）与舒尔特方格专注训练。
 - **错题复习**——间隔复习、每日提醒、主动回忆流程。
 - **奖励**——每日抽奖、宠物照料、心愿目标存分、每周学习周报。
-- **手动 JSON 文件同步**——导出并分享家长设置 JSON 文件，再在孩子设备导入；导出并分享孩子进度 JSON 文件，再在家长设备导入。无需实时连接，另支持完整备份与恢复。
+- **手动 JSON 文件同步**——导出并分享家长设置 JSON 文件，再在孩子设备导入；导出并分享孩子进度 JSON 文件，再在家长设备导入。无需实时连接，另支持完整备份与恢复。**自 v3.3.5 起完整备份已加密**：导出时要求家长口令并展示一次性恢复码，导入时口令或恢复码任一即可解锁。
 - **双语界面**——中文 / English 运行中切换（家长设置），默认跟随系统。
 
 ### 平台与下载
@@ -144,6 +148,9 @@ HStudy 免费。如果它对您的家庭有帮助，欢迎通过
 
 `versionCode = MAJOR*10000 + MINOR*100 + PATCH`（见 [docs/VERSIONING.md](docs/VERSIONING.md)）；
 历史见 [version_history.md](version_history.md)。Room schema v14，含 v1→v14 迁移，升级保留全部数据。
+
+**不再走系统备份（v3.3.5 起）**：Android `allowBackup` 已关闭，换机与云端自动恢复不再携带数据；
+换新手机请在旧机导出备份、在新机导入。v3.3.4 及更早导出的明文备份仍可导入。
 
 **从 v2 升级（v3.2.1 起）**：v3.2.1 起的发布包含签名密钥轮换（v2 原始 debug key → 现正式 key，
 APK Signature Scheme v3 lineage）。装有 v2（debug 签名）或 v3.x（Android 9+）的设备可
