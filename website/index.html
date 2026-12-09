@@ -429,7 +429,7 @@ tailwind.config = {
           <svg class="w-14 h-14 shrink-0" aria-label="HStudy app icon"><use href="#hs-logo"/></svg>
           <div>
             <div class="font-bold text-lg leading-tight">HStudy</div>
-            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.4 · Android & iOS 双平台同源构建</div>
+            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.5 · Android & iOS 双平台同源构建</div>
           </div>
         </div>
         <ol class="space-y-5">
@@ -452,7 +452,7 @@ tailwind.config = {
           <svg class="w-14 h-14 shrink-0" aria-label="HStudy app icon"><use href="#hs-logo"/></svg>
           <div>
             <div class="font-bold text-lg leading-tight">HStudy</div>
-            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.4 · Android & iOS 双平台同源构建</div>
+            <div class="text-xs text-on-surface-variant/70 mt-0.5" data-i18n="ins_ver">v3.3.5 · Android & iOS 双平台同源构建</div>
           </div>
         </div>
         <p class="text-sm text-on-surface-variant leading-relaxed mb-5" data-i18n="i0">当前 iOS 交付物为<strong class="text-on-surface">未签名的模拟器构建包</strong>（本账号无 Apple 开发者证书，TestFlight / App Store 上架为后续计划）。</p>
@@ -499,8 +499,21 @@ cd hstudy
   <ol class="space-y-5 reveal">
     <li class="bg-surface-container-lowest rounded-3xl p-6 shadow-card border border-outline-variant/60">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
-        <span class="text-xl font-black text-gprimary">v3.3.4</span><span class="text-xs text-on-surface-variant/70">2026-12-04</span>
+        <span class="text-xl font-black text-gprimary">v3.3.5</span><span class="text-xs text-on-surface-variant/70">2026-12-09</span>
         <span class="text-xs px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-medium" data-i18n="cl_latest">最新版本</span>
+      </div>
+      <h3 class="font-bold mb-2" data-i18n="cl_335_t">加密导出信封与 iOS 运行时实证</h3>
+      <ul class="text-sm text-on-surface-variant leading-relaxed space-y-1.5 list-disc pl-5">
+        <li data-i18n="cl_335_1">备份导出改为加密信封：每次导出生成随机 DEK，AES-256-CTR + HMAC-SHA256（先加密后认证），并分别用家长口令与恢复码各封一次；旧版明文备份仍可导入并提示重新导出。</li>
+        <li data-i18n="cl_335_2">关闭 Android 系统备份通道（allowBackup=false）：换机与云端恢复不再携带数据，需在旧机导出、在新机导入。</li>
+        <li data-i18n="cl_335_3">iOS 从「只编译」变为「真执行」：新增 Kotlin/Native 测试与失败棘轮；模拟器冒烟改为 PASS / SKIP / FAIL 三态，不再把「没启动」记成通过。</li>
+        <li data-i18n="cl_335_4">Test Lab：两条插桩矩阵各 230 项 0 失败；对实际发布的签名包跑 Robo 冒烟，两台设备均通过。</li>
+        <li data-i18n="cl_335_5">42 条从未在 Kotlin/Native 上执行过的历史失败已逐条定性，全部为测试侧或宿主侧原因，无一为 iOS 产品缺陷。</li>
+      </ul>
+    </li>
+    <li class="bg-surface-container-lowest rounded-3xl p-6 shadow-card border border-outline-variant/60">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+        <span class="text-xl font-black text-gprimary">v3.3.4</span><span class="text-xs text-on-surface-variant/70">2026-12-04</span>
       </div>
       <h3 class="font-bold mb-2" data-i18n="cl_334_t">稳定性整改发布批</h3>
       <ul class="text-sm text-on-surface-variant leading-relaxed space-y-1.5 list-disc pl-5">
@@ -723,6 +736,12 @@ const I18N = {
     gal_filter_all:'全部', gal_filter_child:'孩子端', gal_filter_parent:'家长端', gal_filter_focus:'专注',
     gal_cap_role:'角色选择', gal_cap_parent:'家长管理台', gal_cap_child:'我的学习（孩子端）', gal_cap_checkin:'今日打卡', gal_cap_pomodoro:'番茄钟', gal_cap_focus:'舒尔特方格', gal_cap_tasks:'任务管理', gal_cap_growth:'成长路径', gal_cap_mist:'错题本',
     cl_title:'版本更新', cl_sub:'每个版本都经过双平台 CI 与自动化回归，以下是近期更新。', cl_latest:'最新版本',
+    cl_335_t:'加密导出信封与 iOS 运行时实证',
+    cl_335_1:'备份导出改为加密信封：每次导出生成随机 DEK，AES-256-CTR + HMAC-SHA256（先加密后认证），并分别用家长口令与恢复码各封一次；旧版明文备份仍可导入并提示重新导出。',
+    cl_335_2:'关闭 Android 系统备份通道（allowBackup=false）：换机与云端恢复不再携带数据，需在旧机导出、在新机导入。',
+    cl_335_3:'iOS 从「只编译」变为「真执行」：新增 Kotlin/Native 测试与失败棘轮；模拟器冒烟改为 PASS / SKIP / FAIL 三态，不再把「没启动」记成通过。',
+    cl_335_4:'Test Lab：两条插桩矩阵各 230 项 0 失败；对实际发布的签名包跑 Robo 冒烟，两台设备均通过。',
+    cl_335_5:'42 条从未在 Kotlin/Native 上执行过的历史失败已逐条定性，全部为测试侧或宿主侧原因，无一为 iOS 产品缺陷。',
     cl_334_t:'稳定性整改发布批',
     cl_334_1:'进程被系统回收或息屏后重建，答题栈、拍照与所选文件不再丢失；相机与文件结果跨进程恢复且只消费一次。',
     cl_334_2:'备份支持导出与文件导入，分享结果状态明确；迁移前安全备份先执行 WAL 检查点，失败不再生成不一致快照。',
@@ -774,7 +793,7 @@ const I18N = {
     priv_s1:'匿名功能使用统计', priv_s1d:'仅事件名与枚举值', priv_s2:'姓名 / 头像 / 任务文本', priv_s2d:'永不采集，仅本地存储',
     priv_note:'示意界面。真实开关位于 App 的家长设置页，关闭后不再初始化分析 SDK。',
     ins_title:'快速安装与构建', ins_sub:'三分钟上手：直接安装签名 Release APK、体验 iOS 模拟器包，或从源码构建。',
-    ins_ver:'v3.3.4 · Android & iOS 双平台同源构建',
+    ins_ver:'v3.3.5 · Android & iOS 双平台同源构建',
     tab_android:'Android 安装', tab_ios:'iOS 模拟器包', tab_dev:'开发者构建',
     a1:'前往 Releases 页面下载最新的 <code class="px-1.5 py-0.5 rounded bg-surface-container text-sm">HStudy-vX.Y.Z-signed.apk</code>', a1l:'打开发布页',
     a2:'在系统提示允许时，为浏览器/文件管理器开启「安装未知来源应用」权限（一次性授权即可）。',
@@ -812,6 +831,12 @@ const I18N = {
     gal_filter_all:'All', gal_filter_child:'Child', gal_filter_parent:'Parent', gal_filter_focus:'Focus',
     gal_cap_role:'Role Select', gal_cap_parent:'Parent Dashboard', gal_cap_child:'My Study (Child)', gal_cap_checkin:"Today's Check-in", gal_cap_pomodoro:'Pomodoro', gal_cap_focus:'Focus Grid', gal_cap_tasks:'Task Management', gal_cap_growth:'Growth Path', gal_cap_mist:'Mistake Notebook',
     cl_title:'Changelog', cl_sub:'Every release passes dual-platform CI and automated regression suites. Recent updates:', cl_latest:'Latest',
+    cl_335_t:'Encrypted export envelope and real iOS runtime evidence',
+    cl_335_1:'Backups now export as an encrypted envelope: a random per-export DEK with AES-256-CTR + HMAC-SHA256 (encrypt-then-MAC), wrapped once under the parent password and once under a recovery code; old plaintext backups still import and prompt a re-export.',
+    cl_335_2:'Android system backup is off (allowBackup=false): device-to-device and cloud restore no longer carry data, so export on the old phone and import on the new one.',
+    cl_335_3:'iOS went from compile-only to actually executed: Kotlin/Native tests behind a failure ratchet, and a simulator smoke gate that reports PASS / SKIP / FAIL instead of treating "never started" as a pass.',
+    cl_335_4:'Test Lab: two instrumentation matrices with 230 cases each and zero failures, plus a Robo smoke run against the actually released signed APK that passed on both devices.',
+    cl_335_5:'The 42 historical Kotlin/Native failures were classified one by one: all test-side or host-side, none an iOS product defect.',
     cl_334_t:'Stability remediation release',
     cl_334_1:'Answer stacks, photos and picked files survive process recreation and screen-off; camera and file results restore across processes and are consumed exactly once.',
     cl_334_2:'Backup export and file import with explicit share outcomes; pre-migration safety backups run a WAL checkpoint first and skip copying on failure instead of producing inconsistent snapshots.',
@@ -863,7 +888,7 @@ const I18N = {
     priv_s1:'Anonymous usage analytics', priv_s1d:'Event names & enums only', priv_s2:'Names / avatars / task text', priv_s2d:'Never collected, local only',
     priv_note:'Illustration. The real switch lives in Parent Settings; once off, the analytics SDK is never initialized.',
     ins_title:'Install & Build', ins_sub:'Three minutes to start: sideload the signed release APK, run the iOS simulator build, or build from source.',
-    ins_ver:'v3.3.4 · one codebase for Android & iOS',
+    ins_ver:'v3.3.5 · one codebase for Android & iOS',
     tab_android:'Android Install', tab_ios:'iOS Simulator', tab_dev:'Developer Build',
     a1:'Grab the latest <code class="px-1.5 py-0.5 rounded bg-surface-container text-sm">HStudy-vX.Y.Z-signed.apk</code> from Releases', a1l:'Open Releases',
     a2:'When prompted, allow "install unknown apps" for your browser / file manager (one-time grant).',

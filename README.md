@@ -8,6 +8,8 @@
 **A family learning companion for parents and kids — tasks, focus, review and rewards in one bilingual app.**
 **家长与孩子共用的学习伙伴：任务、专注、复习与奖励，一个双语应用搞定。**
 
+**Website / 站点：<https://yaohehe.github.io/hstudy/>**
+
 [English](#english) | [中文](#中文)
 
 ---
