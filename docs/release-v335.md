@@ -62,8 +62,18 @@ B 组是最大的未测量面：番茄结算、奖励 CAS、语言偏好与统�
 - 本地验证（AVD / API 35，debug 组合）：`OK (230 tests)`、0 失败、`NoClassDefFoundError` 计数 0。
   Orchestrator 形态的本地直调无法启动（`am instrument` 直调不会拉起 `ShellExecutor`，
   报 `Cannot find secret for ShellExecutor binder`），因此 Orchestrator 形态由 Test Lab 自身验证。
-- 提交形态：一个矩阵同时覆盖 Pixel 5 / API 30 与 Pixel 8 / API 34，所以清单里 `matrixUrl` 与
-  `api34MatrixUrl` 是**同一个 URL**，两个仓库变量同值——它们不再构成两份互相独立的证据。
+- 提交形态（最终）：两条腿各有一个**独立**的全绿矩阵，`matrixUrl` 与 `api34MatrixUrl` 是两个不同 URL，
+  两个仓库变量各自对应一条独立证据：
+  - API 30 / Pixel 5：数字 ID `5227638846343677757`（显示名 `matrix-2mhjfuq8kyqo2`），2026/12/9 08:20，
+    失败 0 / 通过 229 / 已跳过 1 / 共 230
+  - API 34 / Pixel 8：数字 ID `6174446411823141564`，2026/12/9 14:07，
+    失败 0 / 通过 228 / 已跳过 2 / 共 230
+  - 首个两设备矩阵 `matrix-wciutivy5wdma`（`6345532474480745590`）因 API 30 上
+    `AndroidBackAndDeepLinkTest.multipleNotificationClicksBeforeAuthorizationUseTheLatestRoute` 偶发失败，
+    **不作为证据**；同设备同包重跑即通过，未复现，按偶发处理。
+  - **未核实**：这两个矩阵的「使用 Orchestrator 运行」徽标，自动化读回失败（点击反复触发控制台敏感字段边界、
+    执行日志页未渲染）。打 tag 前需要人工在执行页确认一次。
+  - `executedAt` 取控制台显示的开始时间（分钟精度，秒位补 00）。
 
 ## 待授权事项
 
