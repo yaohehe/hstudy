@@ -44,6 +44,37 @@ B 组是最大的未测量面：番茄结算、奖励 CAS、语言偏好与统�
 - 本版本尚未跑 Firebase Test Lab 矩阵；v3.3.4 的 Test Lab 证据不适用于本版本。
 - iOS smoke 的 PID 探测此前出现过一次「App 在跑但探测不到」；本版本已加 `ps` basename 一路与 `simctl terminate` 兜底，但那一轮的失配原因至今未定性（当时提出的「comm 是全路径」假设已被本轮 `method=pgrep-x` 推翻）。
 
+## Test Lab 证据形态（v3.3.5 的实质变更，务必照实读）
+
+- 本版本的插桩证据覆盖 **debug 构建**（`assembleDebug` + `assembleAndroidTest`），**不是** minified release 包。
+- 原因（实测，非推测）：release 包开着 R8 混淆——app dex 7806 个类里有 2785 个住在 1–2 字母包内，
+  而 AGP 判定共享类「已由被测应用提供」并把它们从 instrumentation dex 中剔除；测试包按原名引用、
+  应用包已改名，运行时必然解析失败。`matrix-12ii43u5lf31q`（标签 `v335-two-device-orchestrator`，
+  Pixel 8 / API 34）16 秒内以 `NoClassDefFoundError: Landroidx/tracing/Trace;` 崩在
+  `AndroidJUnitRunner.onCreate`，**0 个用例**，并伴随 ANR 聚类。
+- 两条被实测证伪的修法（不要重走）：
+  1. `androidTestImplementation androidx.tracing:tracing` —— 解析直接失败：AGP 的一致性解析把它
+     `strictly 1.0.0` 钉死，而报错同时列出它本就经 `androidx.test:core:1.6.1` / `runner:1.6.2` /
+     `monitor:1.7.2` 在 classpath 上，即依赖从来不缺。
+  2. `testProguardFile` + `-keep class androidx.tracing.** { *; }` —— 重建后 APK **字节完全不变**：
+     `minifyReleaseAndroidTestWithR8` 确实跑了，但该类不在测试 dex 的输入里，keep 留不住不存在的东西。
+- 结论：release 形态的插桩在结构上跑不通。「minified 应用真机覆盖」**仍未完成**（可改走 Robo，未测）。
+- 本地验证（AVD / API 35，debug 组合）：`OK (230 tests)`、0 失败、`NoClassDefFoundError` 计数 0。
+  Orchestrator 形态的本地直调无法启动（`am instrument` 直调不会拉起 `ShellExecutor`，
+  报 `Cannot find secret for ShellExecutor binder`），因此 Orchestrator 形态由 Test Lab 自身验证。
+- 提交形态（最终）：两条腿各有一个**独立**的全绿矩阵，`matrixUrl` 与 `api34MatrixUrl` 是两个不同 URL，
+  两个仓库变量各自对应一条独立证据：
+  - API 30 / Pixel 5：数字 ID `5227638846343677757`（显示名 `matrix-2mhjfuq8kyqo2`），2026/12/9 08:20，
+    失败 0 / 通过 229 / 已跳过 1 / 共 230
+  - API 34 / Pixel 8：数字 ID `6174446411823141564`，2026/12/9 14:07，
+    失败 0 / 通过 228 / 已跳过 2 / 共 230
+  - 首个两设备矩阵 `matrix-wciutivy5wdma`（`6345532474480745590`）因 API 30 上
+    `AndroidBackAndDeepLinkTest.multipleNotificationClicksBeforeAuthorizationUseTheLatestRoute` 偶发失败，
+    **不作为证据**；同设备同包重跑即通过，未复现，按偶发处理。
+  - **未核实**：这两个矩阵的「使用 Orchestrator 运行」徽标，自动化读回失败（点击反复触发控制台敏感字段边界、
+    执行日志页未渲染）。打 tag 前需要人工在执行页确认一次。
+  - `executedAt` 取控制台显示的开始时间（分钟精度，秒位补 00）。
+
 ## 待授权事项
 
 tag `v3.3.5`、GitHub Release、Firebase Test Lab 证据 manifest、站点 changelog 卡片与 gh-pages 部署。

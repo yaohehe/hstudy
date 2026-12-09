@@ -1,0 +1,16 @@
+{
+  "commit": "8eeb256db9f965f9c5f0e45cdcc624b3444dcac6",
+  "apkSha256": "9bc945de63673f84d6e039386159ae73028763c21e3d5e689dbf0aa7be2118b8",
+  "matrixUrl": "https://console.firebase.google.com/project/hstudy-ad3f2/testlab/histories/bh.580e0f30f049504f/matrices/5227638846343677757/details?hl=zh-cn",
+  "result": "success",
+  "device": "Pixel 5",
+  "apiLevel": 30,
+  "locale": "en_US",
+  "executedAt": "2026-12-09T08:20:00+08:00",
+  "api34MatrixUrl": "https://console.firebase.google.com/project/hstudy-ad3f2/testlab/histories/bh.580e0f30f049504f/matrices/6174446411823141564/details?hl=zh-cn",
+  "api34Result": "success",
+  "api34Device": "Pixel 8",
+  "api34ApiLevel": 34,
+  "api34Locale": "en_US",
+  "api34ExecutedAt": "2026-12-09T14:07:00+08:00"
+}
