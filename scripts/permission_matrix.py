@@ -37,6 +37,7 @@ import sys
 from pathlib import Path
 
 TEST_CLASS = "com.hstudy.app.platform.PermissionMatrixTest"
+ESCALATION_CLASS = "com.hstudy.app.platform.PermissionMatrixEscalationTest"
 TARGET_PKG = "com.hstudy.app"
 RUNNER = "com.hstudy.app.test/androidx.test.runner.AndroidJUnitRunner"
 POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
@@ -114,6 +115,24 @@ def instrument(serial: str | None, extra: dict[str, str]) -> tuple[bool, str]:
     return ok, summary
 
 
+def reset_to_install_default(serial: str | None) -> None:
+    """Emulate a fresh install so each escalation mode starts from the same device default."""
+    adb(serial, "shell", "am", "force-stop", TARGET_PKG)
+    adb(serial, "shell", "pm", "clear", TARGET_PKG)
+    adb(serial, "shell", "appops", "set", TARGET_PKG, "SCHEDULE_EXACT_ALARM", "default")
+
+
+def run_escalation(serial: str | None, mode: str) -> tuple[bool, str]:
+    """Run the Test Lab-shaped legs: the test class raises state itself, grant direction only."""
+    reset_to_install_default(serial)
+    cmd = ["shell", "am", "instrument", "-w", "-e", f"class {ESCALATION_CLASS}", "-e", f"mode {mode}", RUNNER]
+    proc = adb(serial, *cmd)
+    out = proc.stdout + proc.stderr
+    summary = "\n".join(RESULT_RE.findall(out)) or out.strip()[-400:]
+    ok = bool(re.search(r"^OK \(\d+ tests\)$", out, re.M)) and proc.returncode == 0
+    return ok, summary
+
+
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
@@ -121,6 +140,12 @@ def main() -> int:
     parser.add_argument("--apk", default=None, help="debug app APK; defaults to composeApp/build/outputs/apk/debug")
     parser.add_argument("--test-apk", default=None, help="debug androidTest APK")
     parser.add_argument("--no-install", action="store_true", help="skip installing both APKs")
+    parser.add_argument(
+        "--escalation",
+        action="store_true",
+        help="run the Test Lab-shaped legs instead: PermissionMatrixEscalationTest raises state itself "
+             "(grant direction only), once with mode=chain and once with mode=notifOnly",
+    )
     ns = parser.parse_args()
 
     global ADB_PATH
@@ -138,6 +163,16 @@ def main() -> int:
             proc = adb(ns.serial, "install", "-r", str(apk))
             if proc.returncode != 0:
                 raise SystemExit(f"install failed for {apk}: {proc.stdout}{proc.stderr}")
+
+    if ns.escalation:
+        escalated: list[tuple[str, str, str]] = []
+        for mode in ("chain", "notifOnly"):
+            ok, summary = run_escalation(ns.serial, mode)
+            escalated.append((mode, "PASS" if ok else "FAIL", summary))
+        print("\n=== escalation legs (what Test Lab can run) ===")
+        for mode, verdict, summary in escalated:
+            print(f"[{verdict}] mode={mode}\n    {summary.replace(chr(10), chr(10) + '    ')}")
+        return 0 if all(v == "PASS" for _, v, _ in escalated) else 1
 
     results: list[tuple[str, str, str]] = []
     for name, notif_action, notif_state, exact_mode, exact_state in LEGS:

@@ -59,9 +59,37 @@ adb 的设备跑 `scripts/permission_matrix.py` 补证**。这是本版有意保
 - 与既有套件共存：全量插桩 `OK (234 tests)`（原 230 + 新 4），运行期间除收尾的
   `stop com.hstudy.app due to finished inst` 外没有外因 kill。
 
+## Test Lab 可达的矩阵腿（v3.3.6 新增）
+
+「授予方向安全」是实测结论，不是假设（API 35 探针，2026-12-11）：起点 `granted=false` / `deny`，
+在进程内执行 `pm grant` + `appops set … allow` 后得到 `OK (2 tests)`、运行期间无 kill、读回为
+`granted=true` / `allow`。拒绝方向则必然杀进程（见上一节）。因此
+`PermissionMatrixEscalationTest` 采用**只升不降**，四条腿全部可达：
+
+| 腿 | 建立方式 | 可达性 |
+|---|---|---|
+| 设备默认（API 33+ 实测为 denied×deny） | 不动 | 任何设备 |
+| denied×allow | `appops set … allow` | 任何 API 31+ 设备 |
+| granted×allow | `pm grant` + `appops set … allow` | API 33+（通知权限自 33 起才是运行时权限） |
+| granted×deny | `pm grant`，精确闹钟留在设备默认拒绝 | 仅 API 33+（31/32 上默认即 allow，够不到这条腿） |
+
+每条腿**自带幂等的状态建立**，不依赖上一条腿留下的状态：Test Lab 用 Orchestrator 时每个用例起新进程，
+开启 `clearPackageData` 时权限会被重置。必须显式传 `-e mode chain` 或 `-e mode notifOnly`；
+**不带 mode 时四条全部跳过**，以免在无参数的全量套件里升级权限、污染其他依赖默认权限态的用例。
+
+本地验证（API 35，2026-12-11）：
+
+- `mode=chain`：起点 `notif=false exact=default` → 终点 `notif=true exact=allow`；a1/a2/a3 三条执行、b1 跳过。
+- `mode=notifOnly`：起点同上 → 终点 `notif=true exact=default`（精确闹钟未被触碰）；b1 一条执行。
+- 宿主五腿回归全绿；全量套件 `OK (238 tests)`（原 230 + 只读矩阵 4 + 升级腿 4，后 4 条在无 mode 时跳过）。
+
+**取证方法提醒**：`am instrument` 对被 assumption 跳过的用例同样打印 `OK (N tests)`，
+所以「全过」与「全跳过」在输出上无法区分。上面的结论一律以**设备状态读回**为准
+（`dumpsys package` 的 `granted=` 与 `appops get` 的模式），不看 `OK` 行。
+
 ## 沿用 v3.3.5 的未覆盖项
 
 iOS 真机原生运行时、TalkBack/Scanner 实机、GA4 DebugView 手工核对仍未覆盖；minified 包的插桩测试
 在 v3.3.5 已被五组实验证明结构性不可行（AGP 把共享类从测试 dex 输入里剔除，R8 又会重命名/裁剪），
-该面仍由 Robo 覆盖。API 31/33/34/35 的权限矩阵实机腿需要在连着 adb 的设备上跑
-`scripts/permission_matrix.py`。
+该面仍由 Robo 覆盖。权限矩阵的 API 31/33/34/35/36 腿现在可由 Test Lab 的两个矩阵覆盖（见上一节），
+连着 adb 的设备跑 `scripts/permission_matrix.py` 仍是最直接的复核手段。
