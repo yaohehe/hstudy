@@ -44,10 +44,16 @@ import org.junit.runners.MethodSorters
  * **每条腿都自带幂等的状态建立**，不依赖上一条腿留下的状态：Test Lab 用 Orchestrator 时每个用例起新进程，
  * 开启 `clearPackageData` 时权限会被重置。
  *
- * 用 `-e mode chain`（默认腿 + denied×allow + granted×allow）或 `-e mode notifOnly`（granted×deny）选择，
- * 每个 mode 需要一次独立的 Test Lab 矩阵。**省略 mode 时四条全部跳过**：本类会升级权限状态，
- * 不能在不带参数的情况下混进全量套件去污染其他依赖默认权限态的用例；全量套件里请用只读的
- * [PermissionMatrixTest]。
+ * **mode 缺省即 `chain`**：Test Lab 控制台没有插桩参数字段（实测 2026-12-12：第 1/2 步、「其他选项」、
+ * 设备选择弹窗都没有该字段），所以不带参数的运行是常态。默认走 chain 让无参数的全量跑自动覆盖
+ * 默认腿 + denied×allow + granted×allow 三条；本地实测全量仍 `OK (238 tests)`、无外因 kill、终点
+ * `granted=true` / `allow`，即升级没有破坏其它用例。
+ * `-e mode notifOnly` 用于第四条腿 granted×deny，它与链式升级互斥，只能在带 adb 的设备上跑
+ * （`scripts/permission_matrix.py --escalation`）。
+ *
+ * **a1 断言的是设备默认态**，所以在同一台设备上复跑前必须先复位：`pm clear` +
+ * `appops set … SCHEDULE_EXACT_ALARM default`（驱动脚本已这么做；Test Lab 每个作业一台新设备，天然满足）。
+ * 未复位的第二次运行会让 a1 失败——这是断言在起作用，不是缺陷。
  */
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 @RunWith(AndroidJUnit4::class)
@@ -57,7 +63,7 @@ class PermissionMatrixEscalationTest {
     private val context: Context = instrumentation.targetContext
     private val controller = AndroidReminderPermissionController(context)
     private val mode: String = InstrumentationRegistry.getArguments().getString(ARG_MODE)?.trim()?.lowercase()
-        ?: MODE_NONE
+        ?: MODE_CHAIN
 
     /** 设备默认态：不做任何修改，只核对控制器与平台一致，并断言默认态本身。 */
     @Test
@@ -205,6 +211,5 @@ class PermissionMatrixEscalationTest {
         const val ARG_MODE = "mode"
         const val MODE_CHAIN = "chain"
         const val MODE_NOTIF_ONLY = "notifonly"
-        const val MODE_NONE = "none"
     }
 }

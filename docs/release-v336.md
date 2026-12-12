@@ -74,14 +74,22 @@ adb 的设备跑 `scripts/permission_matrix.py` 补证**。这是本版有意保
 | granted×deny | `pm grant`，精确闹钟留在设备默认拒绝 | 仅 API 33+（31/32 上默认即 allow，够不到这条腿） |
 
 每条腿**自带幂等的状态建立**，不依赖上一条腿留下的状态：Test Lab 用 Orchestrator 时每个用例起新进程，
-开启 `clearPackageData` 时权限会被重置。必须显式传 `-e mode chain` 或 `-e mode notifOnly`；
-**不带 mode 时四条全部跳过**，以免在无参数的全量套件里升级权限、污染其他依赖默认权限态的用例。
+开启 `clearPackageData` 时权限会被重置。**mode 缺省即 `chain`**：Test Lab 控制台没有插桩参数字段
+（实测 2026-12-12：第 1/2 步、「其他选项」、设备选择弹窗都没有），不带参数的运行是常态，默认走 chain
+才能让无参数全量跑覆盖三条腿；`-e mode notifOnly` 只用于 granted×deny，它与链式升级互斥，
+只能在带 adb 的设备上跑（`scripts/permission_matrix.py --escalation`）。
 
 本地验证（API 35，2026-12-11）：
 
 - `mode=chain`：起点 `notif=false exact=default` → 终点 `notif=true exact=allow`；a1/a2/a3 三条执行、b1 跳过。
 - `mode=notifOnly`：起点同上 → 终点 `notif=true exact=default`（精确闹钟未被触碰）；b1 一条执行。
-- 宿主五腿回归全绿；全量套件 `OK (238 tests)`（原 230 + 只读矩阵 4 + 升级腿 4，后 4 条在无 mode 时跳过）。
+- 宿主五腿回归全绿；全量套件 `OK (238 tests)`（原 230 + 只读矩阵 4 + 升级腿 4）。
+- **默认 chain 的全量套件实测（2026-12-12，API 35）**：仍 `OK (238 tests)`（334 秒），4 条升级腿全部被处理
+  （a1/a2/a3 真跑、b1 按 mode 跳过），运行期间除收尾的 `stop … due to finished inst` 外无外因 kill，
+  终点 `granted=true` / `allow`——即升级权限没有破坏其它任何用例。这是把缺省 mode 定为 `chain` 的依据。
+- **由此产生的新约束**：`a1` 断言的是设备默认态，同一台设备复跑前必须先复位
+  （`pm clear` + `appops set … SCHEDULE_EXACT_ALARM default`；驱动脚本已做，Test Lab 每作业一台新设备天然满足）。
+  未复位时 a1 会失败——那是断言在起作用，不是缺陷。
 
 **取证方法提醒**：`am instrument` 对被 assumption 跳过的用例同样打印 `OK (N tests)`，
 所以「全过」与「全跳过」在输出上无法区分。上面的结论一律以**设备状态读回**为准
