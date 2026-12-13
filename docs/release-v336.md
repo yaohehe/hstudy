@@ -59,40 +59,59 @@ adb 的设备跑 `scripts/permission_matrix.py` 补证**。这是本版有意保
 - 与既有套件共存：全量插桩 `OK (234 tests)`（原 230 + 新 4），运行期间除收尾的
   `stop com.hstudy.app due to finished inst` 外没有外因 kill。
 
-## Test Lab 可达的矩阵腿（v3.3.6 新增）
+## Test Lab 可达的矩阵腿（v3.3.6，经两次修正后的最终口径）
 
-「授予方向安全」是实测结论，不是假设（API 35 探针，2026-12-11）：起点 `granted=false` / `deny`，
-在进程内执行 `pm grant` + `appops set … allow` 后得到 `OK (2 tests)`、运行期间无 kill、读回为
-`granted=true` / `allow`。拒绝方向则必然杀进程（见上一节）。因此
-`PermissionMatrixEscalationTest` 采用**只升不降**，四条腿全部可达：
+### 方向性实测
 
-| 腿 | 建立方式 | 可达性 |
+- **授予方向安全**（API 35 探针，2026-12-11）：起点 `granted=false` / `deny`，进程内执行
+  `pm grant` + `appops set … allow` 得到 `OK (2 tests)`、无 kill、读回 `granted=true` / `allow`。
+- **拒绝方向杀进程**（见上一节）：`pm revoke` → `permissions revoked`；`appops set … deny` →
+  `schedule_exact_alarm revoked`。
+
+### 第一次修正：Test Lab 的安装态不是「双拒绝」
+
+`matrix-30ggs81smv414`（5 台虚拟设备，API 31/33/34/35/36，2026-12-13）失败：
+
+```
+java.lang.AssertionError: default POST_NOTIFICATIONS should be denied on a fresh install
+  at PermissionMatrixEscalationTest.a1_deviceDefaultState(PermissionMatrixEscalationTest.kt:74)
+```
+
+在 API 33/34/35/36 全部失败，API 31「通过」——但那是因为 33 以下没有 `POST_NOTIFICATIONS`
+这个运行时权限、断言被跳过，**属于假通过**。结论：**Test Lab 的安装态已授予 `POST_NOTIFICATIONS`**，
+我此前把本地 AVD `pm clear` 后读到的 `granted=false` 当成了普适默认态。
+
+（`SCHEDULE_EXACT_ALARM` 在 Test Lab 上是否也预授予**仍未测到**：a1 在第 74 行就中断，
+精确闹钟那条断言从未执行。不猜。）
+
+### 由此确定的设计原则
+
+**断言只写用例自己能确立的东西。** 于是本类只覆盖「往上抬」可达的部分：
+
+| 用例 | 断言内容 | 为什么成立 |
 |---|---|---|
-| 设备默认（API 33+ 实测为 denied×deny） | 不动 | 任何设备 |
-| denied×allow | `appops set … allow` | 任何 API 31+ 设备 |
-| granted×allow | `pm grant` + `appops set … allow` | API 33+（通知权限自 33 起才是运行时权限） |
-| granted×deny | `pm grant`，精确闹钟留在设备默认拒绝 | 仅 API 33+（31/32 上默认即 allow，够不到这条腿） |
+| `a1_controllerAgreesWithPlatformAtStart` | 控制器读到的 == 平台读到的 | 与设备默认态无关，任何环境都成立 |
+| `a2_allowExactAlarmIsVisibleAndChangesNothingElse` | 自己 `appops allow` 后精确闹钟为真；通知态未被这次操作改变 | 两项都是本用例自己造成的 |
+| `a3_grantAndAllowAreBothVisible` | 自己 `pm grant` + `appops allow` 后两项皆为真 | 同上 |
 
-每条腿**自带幂等的状态建立**，不依赖上一条腿留下的状态：Test Lab 用 Orchestrator 时每个用例起新进程，
-开启 `clearPackageData` 时权限会被重置。**mode 缺省即 `chain`**：Test Lab 控制台没有插桩参数字段
-（实测 2026-12-12：第 1/2 步、「其他选项」、设备选择弹窗都没有），不带参数的运行是常态，默认走 chain
-才能让无参数全量跑覆盖三条腿；`-e mode notifOnly` 只用于 granted×deny，它与链式升级互斥，
-只能在带 adb 的设备上跑（`scripts/permission_matrix.py --escalation`）。
+**任何以「拒绝态」为前提的腿都不在本类**，而在宿主驱动的只读矩阵 [PermissionMatrixTest]：
+那里状态由 adb 在进程启动前设好，且每条腿都有 `dumpsys` / `appops` 读回，设不成功就 SKIP——
+被 denied 的 `granted×deny`、`denied×deny` 等组合只能在那里覆盖。
 
-本地验证（API 35，2026-12-11）：
+同时**移除了整套 `mode` 参数机制**：腿之间不再互斥、无需选择，而 Test Lab 控制台本来也传不了
+插桩参数（实测 2026-12-12：向导第 1/2 步、「其他选项」、设备选择弹窗均无该字段）。本类现在
+**不需要任何参数**，全量套件里自然执行。
 
-- `mode=chain`：起点 `notif=false exact=default` → 终点 `notif=true exact=allow`；a1/a2/a3 三条执行、b1 跳过。
-- `mode=notifOnly`：起点同上 → 终点 `notif=true exact=default`（精确闹钟未被触碰）；b1 一条执行。
-- 宿主五腿回归全绿；全量套件 `OK (238 tests)`（原 230 + 只读矩阵 4 + 升级腿 4）。
-- **默认 chain 的全量套件实测（2026-12-12，API 35）**：仍 `OK (238 tests)`（334 秒），4 条升级腿全部被处理
-  （a1/a2/a3 真跑、b1 按 mode 跳过），运行期间除收尾的 `stop … due to finished inst` 外无外因 kill，
-  终点 `granted=true` / `allow`——即升级权限没有破坏其它任何用例。这是把缺省 mode 定为 `chain` 的依据。
-- **由此产生的新约束**：`a1` 断言的是设备默认态，同一台设备复跑前必须先复位
-  （`pm clear` + `appops set … SCHEDULE_EXACT_ALARM default`；驱动脚本已做，Test Lab 每作业一台新设备天然满足）。
-  未复位时 a1 会失败——那是断言在起作用，不是缺陷。
+### 验证记录
+
+- 2026-12-11（API 35 本地）：chain / notifOnly 两模式各自的状态读回与执行数均符合预期。
+- 2026-12-12（API 35 本地）：默认 chain 的全量套件 `OK (238 tests)`（334 秒），终点
+  `granted=true` / `allow`，除收尾 `stop … due to finished inst` 外无外因 kill——即升级权限
+  不会破坏其它用例。这一点在重构后依然成立。
+- 2026-12-13（Test Lab 5 台）：暴露了本节的错误断言；同时确认新测试包已生效（升级腿被执行而非跳过）。
 
 **取证方法提醒**：`am instrument` 对被 assumption 跳过的用例同样打印 `OK (N tests)`，
-所以「全过」与「全跳过」在输出上无法区分。上面的结论一律以**设备状态读回**为准
+所以「全过」与「全跳过」在这一行上无法区分。相关结论一律以**设备状态读回**为准
 （`dumpsys package` 的 `granted=` 与 `appops get` 的模式），不看 `OK` 行。
 
 ## 沿用 v3.3.5 的未覆盖项

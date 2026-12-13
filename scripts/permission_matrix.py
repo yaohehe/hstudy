@@ -116,16 +116,16 @@ def instrument(serial: str | None, extra: dict[str, str]) -> tuple[bool, str]:
 
 
 def reset_to_install_default(serial: str | None) -> None:
-    """Emulate a fresh install so each escalation mode starts from the same device default."""
+    """Emulate a fresh install so the escalation run starts from the same device default."""
     adb(serial, "shell", "am", "force-stop", TARGET_PKG)
     adb(serial, "shell", "pm", "clear", TARGET_PKG)
     adb(serial, "shell", "appops", "set", TARGET_PKG, "SCHEDULE_EXACT_ALARM", "default")
 
 
-def run_escalation(serial: str | None, mode: str) -> tuple[bool, str]:
-    """Run the Test Lab-shaped legs: the test class raises state itself, grant direction only."""
+def run_escalation(serial: str | None) -> tuple[bool, str]:
+    """Run the Test Lab-shaped legs: the class raises state itself, grant direction only, no args needed."""
     reset_to_install_default(serial)
-    cmd = ["shell", "am", "instrument", "-w", "-e", f"class {ESCALATION_CLASS}", "-e", f"mode {mode}", RUNNER]
+    cmd = ["shell", "am", "instrument", "-w", "-e", f"class {ESCALATION_CLASS}", RUNNER]
     proc = adb(serial, *cmd)
     out = proc.stdout + proc.stderr
     summary = "\n".join(RESULT_RE.findall(out)) or out.strip()[-400:]
@@ -143,8 +143,8 @@ def main() -> int:
     parser.add_argument(
         "--escalation",
         action="store_true",
-        help="run the Test Lab-shaped legs instead: PermissionMatrixEscalationTest raises state itself "
-             "(grant direction only), once with mode=chain and once with mode=notifOnly",
+        help="run the Test Lab-shaped legs instead: PermissionMatrixEscalationTest raises state "
+             "itself (grant direction only) and needs no instrumentation arguments",
     )
     ns = parser.parse_args()
 
@@ -165,14 +165,10 @@ def main() -> int:
                 raise SystemExit(f"install failed for {apk}: {proc.stdout}{proc.stderr}")
 
     if ns.escalation:
-        escalated: list[tuple[str, str, str]] = []
-        for mode in ("chain", "notifOnly"):
-            ok, summary = run_escalation(ns.serial, mode)
-            escalated.append((mode, "PASS" if ok else "FAIL", summary))
+        ok, summary = run_escalation(ns.serial)
         print("\n=== escalation legs (what Test Lab can run) ===")
-        for mode, verdict, summary in escalated:
-            print(f"[{verdict}] mode={mode}\n    {summary.replace(chr(10), chr(10) + '    ')}")
-        return 0 if all(v == "PASS" for _, v, _ in escalated) else 1
+        print(f"[{'PASS' if ok else 'FAIL'}]\n    {summary.replace(chr(10), chr(10) + '    ')}")
+        return 0 if ok else 1
 
     results: list[tuple[str, str, str]] = []
     for name, notif_action, notif_state, exact_mode, exact_state in LEGS:

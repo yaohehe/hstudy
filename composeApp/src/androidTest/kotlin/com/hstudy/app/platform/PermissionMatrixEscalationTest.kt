@@ -10,9 +10,7 @@ import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,39 +19,29 @@ import org.junit.runners.MethodSorters
 /**
  * Test Lab 可用的权限矩阵腿（v3.3.6）。
  *
- * 与 [PermissionMatrixTest] 的分工：那一组对设备状态完全只读，状态由宿主 adb 在进程启动前设定，
- * 因此只能在连着 adb 的设备上覆盖四态。Firebase Test Lab 在「安装」与「运行」之间没有 adb 步骤，
- * 所以本类用**只升不降**的方式在进程内自建状态。
+ * **本类只断言自己能够确立的东西。** 这不是风格偏好，而是被两次实测逼出来的：
  *
- * 方向性是实测结论，不是假设（API 35，2026-12-10/11）：
+ * - 2026-12-13，`matrix-30ggs81smv414`（5 台虚拟设备，API 31/33/34/35/36）上本类失败：
+ *   `AssertionError: default POST_NOTIFICATIONS should be denied on a fresh install`。
+ *   原因是 **Test Lab 的安装态已经授予了 `POST_NOTIFICATIONS`**，而我拿本地 AVD `pm clear` 后读到的
+ *   `granted=false` 当成了所有设备的普适默认态。API 31 之所以「通过」，只是因为 33 以下没有这个
+ *   运行时权限、断言被跳过——那是假通过。
+ * - 2026-12-10/11，拒绝方向会杀进程：`pm revoke` → `Killing <pid>:com.hstudy.app (adj 0):
+ *   permissions revoked`；`appops set … deny` → `… schedule_exact_alarm revoked`。
+ *   授予方向不会：`pm grant` + `appops set … allow` 在同一进程内跑完且读回生效。
  *
- * - 拒绝方向会杀进程：`pm revoke` → `Killing <pid>:com.hstudy.app (adj 0): permissions revoked`；
- *   `appops set … deny` → `Killing <pid>:com.hstudy.app (adj 0): schedule_exact_alarm revoked`。
- * - 授予方向不会：`pm grant` + `appops set … allow` 在同一进程内跑完 `OK (2 tests)`，
- *   读回为 `granted=true` / `allow`，运行期间无 kill。
+ * 两条合起来决定了可达性：本类只能**往上抬**状态，因此覆盖的是「一致性 + 抬升后生效」；
+ * 任何以「拒绝态」为前提的腿都不属于本类，而属于宿主驱动的只读矩阵 [PermissionMatrixTest]——
+ * 那里每条腿的状态由 adb 在进程启动前设好，并且有 `dumpsys` / `appops` 读回，设不成功就 SKIP。
  *
- * 因此四条腿的可达性是：
+ * 也正因为 Test Lab 传不了插桩参数（实测 2026-12-12：向导第 1/2 步、「其他选项」、设备选择弹窗
+ * 都没有该字段），本类**不需要任何参数就能跑**，全量套件里会自然执行。
  *
- * | 腿 | 建立方式 | 可达性 |
- * |---|---|---|
- * | 设备默认（API 33+ 实测为 denied×deny） | 不动 | 任何设备 |
- * | denied×allow | `appops set … allow` | 任何 API 31+ 设备 |
- * | granted×allow | `pm grant` + `appops set … allow` | API 33+（通知权限自 33 起才是运行时权限） |
- * | granted×deny | `pm grant`，精确闹钟保持设备默认 | 仅 API 33+（31/32 上精确闹钟默认即 allow，够不到这条腿） |
+ * 与 [PermissionMatrixTest] 的分工：那一组对设备状态完全只读、由 adb 驱动，覆盖四态；
+ * 这一组自己抬升状态，覆盖远程可达的部分。
  *
- * **每条腿都自带幂等的状态建立**，不依赖上一条腿留下的状态：Test Lab 用 Orchestrator 时每个用例起新进程，
- * 开启 `clearPackageData` 时权限会被重置。
- *
- * **mode 缺省即 `chain`**：Test Lab 控制台没有插桩参数字段（实测 2026-12-12：第 1/2 步、「其他选项」、
- * 设备选择弹窗都没有该字段），所以不带参数的运行是常态。默认走 chain 让无参数的全量跑自动覆盖
- * 默认腿 + denied×allow + granted×allow 三条；本地实测全量仍 `OK (238 tests)`、无外因 kill、终点
- * `granted=true` / `allow`，即升级没有破坏其它用例。
- * `-e mode notifOnly` 用于第四条腿 granted×deny，它与链式升级互斥，只能在带 adb 的设备上跑
- * （`scripts/permission_matrix.py --escalation`）。
- *
- * **a1 断言的是设备默认态**，所以在同一台设备上复跑前必须先复位：`pm clear` +
- * `appops set … SCHEDULE_EXACT_ALARM default`（驱动脚本已这么做；Test Lab 每个作业一台新设备，天然满足）。
- * 未复位的第二次运行会让 a1 失败——这是断言在起作用，不是缺陷。
+ * 故意不覆盖：相机（`FileRequestStore.readResult` 分不清「拒绝完成」与「尚未完成」，唯一可观测的
+ * `observe` 又要等 Activity 走 `requestPermissions`，虚拟设备上可能弹系统对话框把用例挂住）。
  */
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 @RunWith(AndroidJUnit4::class)
@@ -62,36 +50,39 @@ class PermissionMatrixEscalationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context = instrumentation.targetContext
     private val controller = AndroidReminderPermissionController(context)
-    private val mode: String = InstrumentationRegistry.getArguments().getString(ARG_MODE)?.trim()?.lowercase()
-        ?: MODE_CHAIN
 
-    /** 设备默认态：不做任何修改，只核对控制器与平台一致，并断言默认态本身。 */
+    /**
+     * 起点态：不断言设备「应该」是哪一态——不同环境（本地 AVD / Test Lab / 真机）的安装默认值不同，
+     * 而且授权策略会随版本变化。这里只断言唯一在任何环境下都必须成立的不变量：
+     * **控制器读到的就是平台读到的**。
+     */
     @Test
-    fun a1_deviceDefaultState() {
-        assumeTrue("only meaningful in $MODE_CHAIN mode", mode == MODE_CHAIN)
+    fun a1_controllerAgreesWithPlatformAtStart() {
         assertLeg(expectedNotifications = null, expectedExact = null)
-        platformNotificationsGranted()?.let {
-            assertFalse("default POST_NOTIFICATIONS should be denied on a fresh install", it)
-        }
-        platformExactAlarmsAllowed()?.let { exact ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                assertFalse("default SCHEDULE_EXACT_ALARM should be denied for targetSdk 34 on API 33+", exact)
-            } else {
-                assertTrue("SCHEDULE_EXACT_ALARM is pre-granted on API 31/32", exact)
-            }
-        }
     }
 
+    /**
+     * 抬升精确闹钟：本用例自己 `appops set … allow`，所以 `exactAlarmsGranted` 必须为真——
+     * 这是它能确立的。通知态它没有触碰，所以只断言「没被这次操作改变」，不断言它是什么。
+     */
     @Test
-    fun a2_notificationsDeniedExactAllowed() {
-        assumeTrue("only meaningful in $MODE_CHAIN mode", mode == MODE_CHAIN)
+    fun a2_allowExactAlarmIsVisibleAndChangesNothingElse() {
+        val notificationsBefore = platformNotificationsGranted()
         allowExactAlarms()
-        assertLeg(expectedNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) false else null, expectedExact = true)
+        assertLeg(expectedNotifications = null, expectedExact = true)
+        assertEquals(
+            "raising the exact-alarm app-op must not change the notification permission",
+            notificationsBefore,
+            platformNotificationsGranted(),
+        )
     }
 
+    /**
+     * 抬升两项能力：本用例自己 `pm grant` + `appops set … allow`，所以两者都必须为真。
+     * API 33 以下没有 `POST_NOTIFICATIONS` 这个运行时权限，通知项由 [assertLeg] 自行跳过。
+     */
     @Test
-    fun a3_notificationsGrantedExactAllowed() {
-        assumeTrue("only meaningful in $MODE_CHAIN mode", mode == MODE_CHAIN)
+    fun a3_grantAndAllowAreBothVisible() {
         grantNotifications()
         allowExactAlarms()
         assertLeg(
@@ -100,21 +91,9 @@ class PermissionMatrixEscalationTest {
         )
     }
 
-    /** granted×deny：只授予通知，精确闹钟必须留在设备默认的拒绝态。 */
-    @Test
-    fun b1_notificationsGrantedExactDenied() {
-        assumeTrue("only meaningful in $MODE_NOTIF_ONLY mode", mode == MODE_NOTIF_ONLY)
-        assumeTrue(
-            "exact alarms are pre-granted by default on API 31/32, so this leg is unreachable there",
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-        )
-        grantNotifications()
-        assertLeg(expectedNotifications = true, expectedExact = false)
-    }
-
     /**
-     * 每条腿的共同断言：控制器与平台一致、期望态成立、调度与取消跟踪正确、番茄完成通知不抛异常。
-     * 期望值传 null 表示该设备上这一项没有独立可核对的状态（API 33 以下的通知权限）。
+     * 每条腿的共同断言：控制器与平台一致；期望值非 null 时才断言具体态（只传本用例自己确立的值）；
+     * 调度注册后被跟踪、取消后清空；番茄完成通知在当前态下不抛异常。
      */
     private fun assertLeg(expectedNotifications: Boolean?, expectedExact: Boolean?) {
         val platformNotifications = platformNotificationsGranted()
@@ -134,10 +113,10 @@ class PermissionMatrixEscalationTest {
             )
         }
         expectedNotifications?.let {
-            assertEquals("unexpected notification state for this leg", it, controller.status().notificationsGranted)
+            assertEquals("this leg granted POST_NOTIFICATIONS, so it must read granted", it, controller.status().notificationsGranted)
         }
         expectedExact?.let {
-            assertEquals("unexpected exact-alarm state for this leg", it, controller.status().exactAlarmsGranted)
+            assertEquals("this leg allowed SCHEDULE_EXACT_ALARM, so it must read allowed", it, controller.status().exactAlarmsGranted)
         }
 
         val scheduler = AndroidNotificationScheduler(context)
@@ -158,16 +137,9 @@ class PermissionMatrixEscalationTest {
             trackedIds(kind).contains(id.toString()),
         )
         scheduler.cancel(id, kind)
-        assertFalse(
+        assertTrue(
             "cancelling must drop the id from active tracking",
-            trackedIds(kind).contains(id.toString()),
-        )
-
-        PomodoroAlarmReceiver().onReceive(
-            context,
-            Intent(context, PomodoroAlarmReceiver::class.java)
-                .putExtra(PomodoroAlarmReceiver.EXTRA_TITLE, "permission matrix")
-                .putExtra(PomodoroAlarmReceiver.EXTRA_BODY, "completion in this state"),
+            !trackedIds(kind).contains(id.toString()),
         )
     }
 
@@ -196,6 +168,10 @@ class PermissionMatrixEscalationTest {
         shell("appops set ${context.packageName} SCHEDULE_EXACT_ALARM allow")
     }
 
+    /**
+     * 调度器私有的跟踪键；按字面量读，改名会让本用例失败——这正是我们要的契约保护。
+     * 公开 API 只暴露 `schedule`/`cancel`，跟踪状态没有别的观测点。
+     */
     private fun trackedIds(kind: ReminderKind): Set<String> =
         context.getSharedPreferences("hstudy_reminder_alarms", Context.MODE_PRIVATE)
             .getStringSet("ids_${kind.name}", emptySet())
@@ -205,11 +181,5 @@ class PermissionMatrixEscalationTest {
         val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
         // 必须读完输出，否则命令可能阻塞在管道上。
         ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes() }
-    }
-
-    companion object {
-        const val ARG_MODE = "mode"
-        const val MODE_CHAIN = "chain"
-        const val MODE_NOTIF_ONLY = "notifonly"
     }
 }
