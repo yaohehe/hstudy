@@ -114,6 +114,56 @@ java.lang.AssertionError: default POST_NOTIFICATIONS should be denied on a fresh
 所以「全过」与「全跳过」在这一行上无法区分。相关结论一律以**设备状态读回**为准
 （`dumpsys package` 的 `granted=` 与 `appops get` 的模式），不看 `OK` 行。
 
+## Test Lab 远程执行的工程约束（v3.3.6 实测，避免下次重复踩）
+
+### 1. 控制台没有插桩参数字段，也无法用构建绕过
+
+实测 2026-12-12：向导第 1 步、第 2 步、展开的「其他选项」、设备选择弹窗，**均无「其他插桩参数」输入框**。
+可配置项只有：测试超时、Android Test Orchestrator、分片、矩阵标签、另存为预设。
+
+因此曾设想的绕过办法——把 `class` 过滤烧进测试包——**已被实验否定**。在 `composeApp/build.gradle.kts`
+的 `defaultConfig` 里加 `testInstrumentationRunnerArguments["class"] = "…"` 之后：
+
+| 检查 | 结果 |
+|---|---|
+| 构建出的测试 APK 中 `<instrumentation>` 节点 | **没有**任何 `<meta-data>` 子节点 |
+| 该 APK 是否因这次改动重新生成 | **没有**（mtime 未变，任务判定 UP-TO-DATE） |
+| 不带 `-e class` 实跑 | 仍执行 **237 条**，不是预期的 9 条 |
+
+结论：**在本项目的 KMP/AGP 配置下，`testInstrumentationRunnerArguments` 不会到达 runner**，
+远程无法按类过滤，也无法按参数选择测试行为。这直接决定了权限升级腿的设计约束——
+`PermissionMatrixEscalationTest` 必须**不依赖任何参数就能跑**，且**只断言自己能确立的东西**。
+
+### 2. iOS 腿可能因 macOS 容量被「取消」，不要当成代码失败
+
+PR #18 的合并后 head `1db23e8` 上，iOS job 的 GitHub 检查显示为 fail，但 job 实际结论是 **`cancelled`**，注解原文：
+
+```
+failure: The job was not acquired by Runner of type hosted even after multiple attempts
+notice : Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.
+```
+
+且 `runner_name=EMPTY`、`started_at=NONE`——**该 job 从未开始执行**。
+
+判读方法（按此顺序，不要只看 `gh pr checks` 的 pass/fail）：
+
+1. `gh run view <id> --json jobs` 看 job 的 `conclusion` 是否为 `cancelled`；
+2. `gh api repos/<owner>/<repo>/check-runs/<check_run_id>/annotations` 取容量提示；
+3. 看 `runner_name` / `started_at` 是否为空——为空即从未上机。
+
+**被取消 ≠ 未验证**：`e7a42e7`（main，`1db23e8` 的祖先）自身 Android/iOS 双绿
+（`49310912730` / `49310912783`），而 #18 相对它只多改了 `AndroidBackAndDeepLinkTest.kt`
+——纯 `androidTest` 文件，不参与 iOS 编译。所以该缺口由祖先覆盖，#18 据此合并为 `9883b8d`。
+
+同一时段 main 上 `e7a42e7` 的 iOS run 也长时间排队，说明这是**当时的普遍容量现象**，不是本 PR 的特例。
+
+### 3. 配额与设备形态
+
+Spark 计划：**物理设备 5 个作业/天、虚拟设备 10 个作业/天，且「每台设备算一个作业」**——
+一条 5 台的矩阵就吃掉 5 个。真机列表里 API 31/33 常标「低」可用性，排队更久。
+物理设备带厂商定制层（One UI / ColorOS 等），所以真机结果只能证明「该 API 级别 + 该厂商环境」，
+不能直接归因为 AOSP 行为差异；反过来真机通过而虚拟失败，则更像虚拟镜像的时序特征。
+
 ## 沿用 v3.3.5 的未覆盖项
 
 iOS 真机原生运行时、TalkBack/Scanner 实机、GA4 DebugView 手工核对仍未覆盖；minified 包的插桩测试
