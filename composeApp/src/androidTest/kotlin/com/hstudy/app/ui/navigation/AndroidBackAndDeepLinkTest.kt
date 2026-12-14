@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -362,32 +363,67 @@ class AndroidBackAndDeepLinkTest {
     }.getOrElse { "pendingRoute=${Platform.pendingRoute}, semantics unreadable ($it)" }
 
     /**
-     * The parent gate hashes the password with 600k PBKDF2 iterations inside the DataStore actor, so
-     * on a slow CPU the dialog can stay open for seconds after OK is pressed. Fixed short waits turn
-     * that into a false navigation failure; poll to a bound and report the observed state instead.
+     * Polls [probe] and reports **why** it stopped: reached, timed out, or the probe itself threw.
+     *
+     * The previous shape was `runCatching { waitUntil(...) }.isSuccess` followed by a single
+     * "never happened" message, which collapsed all three outcomes together. That hid the cause in
+     * the field: on 2026-12-13 the API 31 job failed 5.7 s after the test started against a 30 s
+     * bound, so `waitUntil` had thrown (probe-side, e.g. `fetchSemanticsNodes()` with no attached
+     * Compose root) rather than timed out — and the throwable was discarded before the message was
+     * built. Fixed short waits are not the only way to get a false navigation failure; swallowing
+     * the probe's exception is another.
+     *
+     * The parent gate also hashes the password with 600k PBKDF2 iterations inside the DataStore
+     * actor, so on a slow CPU the dialog can legitimately stay open for seconds after OK is
+     * pressed; that is why these bounds are generous instead of fixed short sleeps.
      */
-    private fun awaitGateNode(text: String, stage: String, absent: Boolean = false) {
-        val satisfied = runCatching {
-            composeRule.waitUntil(timeoutMillis = 30_000) { hasNode(text) != absent }
-        }.isSuccess
-        if (!satisfied) {
-            val expected = if (absent) "disappeared" else "appeared"
-            fail("[$stage] $expected never happened for \"$text\": ${deepLinkSnapshot()}")
+    private fun awaitStage(stage: String, expectation: String, timeoutMillis: Long, probe: () -> Boolean) {
+        val started = SystemClock.elapsedRealtime()
+        var thrown: Throwable? = null
+        try {
+            composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = probe)
+            return
+        } catch (error: Throwable) {
+            thrown = error
         }
+        val elapsed = SystemClock.elapsedRealtime() - started
+        val kind = if (elapsed >= timeoutMillis) "timed out" else "probe threw"
+        val error = thrown
+        val cause = if (error == null) {
+            "no throwable captured"
+        } else {
+            "${error.javaClass.name}: ${error.message} :: " +
+                error.stackTraceToString().lineSequence().filter { it.startsWith("at ") }
+                    .take(5).joinToString(" <- ")
+        }
+        fail("[$stage] $expectation — $kind after ${elapsed}ms of ${timeoutMillis}ms; cause: $cause; state: ${deepLinkSnapshot()}")
+    }
+
+    private fun awaitGateNode(text: String, stage: String, absent: Boolean = false) {
+        awaitStage(
+            stage = stage,
+            expectation = "\"$text\" should have ${if (absent) "disappeared" else "appeared"}",
+            timeoutMillis = 30_000,
+            probe = { hasNode(text) != absent },
+        )
     }
 
     private fun awaitRouteConsumed(stage: String) {
-        val consumed = runCatching {
-            composeRule.waitUntil(timeoutMillis = 10_000) { Platform.pendingRoute == null }
-        }.isSuccess
-        if (!consumed) fail("[$stage] the deep link was never consumed: ${deepLinkSnapshot()}")
+        awaitStage(
+            stage = stage,
+            expectation = "pendingRoute should have been consumed",
+            timeoutMillis = 10_000,
+            probe = { Platform.pendingRoute == null },
+        )
     }
 
     private fun awaitWeeklyReport(stage: String) {
-        val reached = runCatching {
-            composeRule.waitUntil(timeoutMillis = 30_000) { hasNode(AppStringsZh.weeklyTracker.titleParent) }
-        }.isSuccess
-        if (!reached) fail("[$stage] parent_weekly_report was never rendered: ${deepLinkSnapshot()}")
+        awaitStage(
+            stage = stage,
+            expectation = "parent_weekly_report should have been rendered",
+            timeoutMillis = 30_000,
+            probe = { hasNode(AppStringsZh.weeklyTracker.titleParent) },
+        )
     }
 
     /**
