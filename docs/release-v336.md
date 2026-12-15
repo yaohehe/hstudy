@@ -145,13 +145,16 @@ failure: The job was not acquired by Runner of type hosted even after multiple a
 notice : Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.
 ```
 
-且 `runner_name=EMPTY`、`started_at=NONE`——**该 job 从未开始执行**。
+且 `runner_name` 为空、`steps` 为空数组——**该 job 从未上机**。注意**不要用 `started_at` 判断有没有上机**：
+2026-12-16 对 PR #20 的 iOS job（`49591087222` / job `152975040493`）重跑，同样是
+`conclusion=cancelled`、`runner_name=""`、`steps=[]`，但 `started_at=2026-12-15T22:39:11Z` **有值**
+（那是排队开始时间）。可靠信号只有 `runner_name` + `steps` 为空。
 
 判读方法（按此顺序，不要只看 `gh pr checks` 的 pass/fail）：
 
 1. `gh run view <id> --json jobs` 看 job 的 `conclusion` 是否为 `cancelled`；
 2. `gh api repos/<owner>/<repo>/check-runs/<check_run_id>/annotations` 取容量提示；
-3. 看 `runner_name` / `started_at` 是否为空——为空即从未上机。
+3. 看 `runner_name` 与 `steps` 是否为空——两者皆空即从未上机；`started_at` 有值也不代表跑过。
 
 **被取消 ≠ 未验证**：`e7a42e7`（main，`1db23e8` 的祖先）自身 Android/iOS 双绿
 （`49310912730` / `49310912783`），而 #18 相对它只多改了 `AndroidBackAndDeepLinkTest.kt`
@@ -165,6 +168,16 @@ Spark 计划：**物理设备 5 个作业/天、虚拟设备 10 个作业/天，
 一条 5 台的矩阵就吃掉 5 个。真机列表里 API 31/33 常标「低」可用性，排队更久。
 物理设备带厂商定制层（One UI / ColorOS 等），所以真机结果只能证明「该 API 级别 + 该厂商环境」，
 不能直接归因为 AOSP 行为差异；反过来真机通过而虚拟失败，则更像虚拟镜像的时序特征。
+
+### 4. 纯文档合并不会触发 push CI，main 头可能一个 check 都没有
+
+`ci.yml` 的 `paths-ignore: ['**.md', …]` 只挂在 **push** 触发器上（`pull_request:` 没有过滤器），
+所以文档 PR 自己会跑 CI，但**合并进 main 之后那个新 main 头不会跑任何东西**。实测：
+`da30f56`（PR #19 的合并提交）`check-runs` 返回**空列表**，而 `9883b8d`、`e7a42e7` 各有 2 条 `build` 且全部 success。
+
+用「祖先已双绿」来填补某个 job 的容量缺口时，**必须往回找最近一个真的跑过 CI 的 main 头**，
+不能把当前的 main 头当作已验证基线。PR #20 的 iOS 依据因此是 `9883b8d`（Android+iOS 双绿）
+而不是 `da30f56`（无任何 check）。
 
 ## 披露项：两条导航断言的错误，以及它们为什么一度被当成产品缺陷（`306bf0b`，PR #20）
 
@@ -211,7 +224,9 @@ probe threw after 7322ms of 30000ms; cause: java.util.NoSuchElementException: Li
 
 - 本地 API 35 模拟器：`AndroidBackAndDeepLinkTest` **连续 6 次**全部 `OK (9 tests)`、`class_failures=0`
   （修复前是 3 次里红 1 次）；全量插桩 `OK (237 tests)`（475 秒）。
-- Android CI：run `49591087654` 在 head `306bf0b` 上 ✓ 7m14s。
+- Android CI：run `49591087654` 在 head `306bf0b` 上 ✓ 7m14s。iOS 腿两次 `cancelled`
+  （容量，非代码；判读见上一节 2 与 4），其缺口由祖先 `9883b8d` 的 Android+iOS 双绿覆盖——
+  本次改动只有一个 `androidTest` 文件，不参与 iOS 编译。
 - Test Lab 远程确认（虚拟 API 31 + 33，`matrix-2oihd5swzkmpn` / `matrices/6566675869808246709`）
   使用上述 CI 产出的 release 包对，取证时已核对 dex 里**只有新用例名**、旧名 `rootBackFinishesNormally` 为 0：
 
