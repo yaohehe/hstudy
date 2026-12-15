@@ -7,6 +7,8 @@
 - `80d3c57` 版本号 stamp：3.3.6 / 30306（四处版本位点，`check_release_version.py --tag v3.3.6` 通过）。
 - `73f9e31` `composeApp/proguard-rules.pro` 增加 `-dontobfuscate`（保留 shrinking 与 optimisation）。收益是崩溃栈与 mapping 无需反混淆即可读；代价是发布包 APK 增大 1.14%（实测 11,637,544 B vs 基线 11,506,199 B）且约 1164 个应用类名对外可读。**已逐类审计确认应用内没有任何按名字反射/JNI/`@Keep`/类名分支的依赖**，故关掉重命名不改变行为。注意：它**不能**让 minified 包跑插桩测试（见下条披露的背景，v3.3.5 已用五组实验证明不可行）。
 - 权限矩阵自动化：`PermissionMatrixTest`（4 条用例）+ `scripts/permission_matrix.py`（宿主驱动）。
+- `306bf0b`（PR #20）纯测试改动：root 返回断言改为不替平台决定 finish/退后台，门轮询改为能熬过
+  Compose 层级暂缺的一瞬（+47/−8，仅 `AndroidBackAndDeepLinkTest`）。详见下方披露项。
 
 ## 披露项：权限矩阵的证据边界（本版新增，务必照实读）
 
@@ -163,6 +165,63 @@ Spark 计划：**物理设备 5 个作业/天、虚拟设备 10 个作业/天，
 一条 5 台的矩阵就吃掉 5 个。真机列表里 API 31/33 常标「低」可用性，排队更久。
 物理设备带厂商定制层（One UI / ColorOS 等），所以真机结果只能证明「该 API 级别 + 该厂商环境」，
 不能直接归因为 AOSP 行为差异；反过来真机通过而虚拟失败，则更像虚拟镜像的时序特征。
+
+## 披露项：两条导航断言的错误，以及它们为什么一度被当成产品缺陷（`306bf0b`，PR #20）
+
+v3.3.4 整改的 Test Lab 复测里，`AndroidBackAndDeepLinkTest` 在虚拟 API 31/33 上稳定红。
+逐条查下来，**两个都是测试自己的问题，产品行为没有缺陷**——但两者都只有实测才能看见。
+
+### 1. root 返回断言编码的是 Android 12 之前的语义
+
+[Tasks and the back stack](https://developer.android.com/guide/components/activities/tasks-and-back-stack)
+写明：在任务根按返回，**Android 11 及以下系统 finish 该 activity；Android 12 及以上是把 activity 连同任务
+移到后台，而不是 finish**。原用例 `rootBackFinishesNormally` 无条件断言 `isFinishing`，所以在 API 31+
+只可能超时。实测（诊断用例，未入库）：
+
+```
+matrix-5379360305149422520（虚拟 API 31、33）/ matrix-7262351717813313495（真机 Galaxy A13 5G, API 33）：
+DIAG rootBack: finished=false taskRootBefore=true taskRootAfter=true isFinishingAfter=false stateAfter=CREATED
+```
+
+三种设备形态给出同一个结论：**任务退到后台、activity 停在 CREATED、没有被 finish**。
+
+**并且这条断言原本存在假通过通道**：`runCatching { composeRule.activity }.getOrNull()` 会把「句柄读不到」
+变成 `null`，而条件恰好接受 `null`。同一个原始用例在本地一台 API 35 模拟器上连跑三次得到三种结果
+（pass、pass、`state=RESUMED isFinishing=false`），所以「虚拟 API 34/35/36 通过」**从来不是「back 会 finish」的证据**。
+此前把这三档绿当作依据的说法，在此明确撤回。
+
+替代用例 `rootBackNeitherCrashesNorStrandsTheUser` 的原则是**不去替平台做它已经做了的决定**：
+直接持有 activity（不留 `null` 逃逸）、接受 finish 与退后台两种结局皆可、仅在应用仍在前台时
+才断言根屏依旧可交互。退后台后框架自身的 idle 也可能把任务重新带回前台，因此两种方向都不作为断言。
+
+### 2. 冷启动深链用例在「层级暂缺的一瞬」上抖动
+
+上一节 `awaitStage` 诊断改动（PR #18）落地后的第一次运行就把它抓出来了：
+
+```
+[cold-recreation parent authorization] "🔒 请输入家长密码" should have disappeared —
+probe threw after 7322ms of 30000ms; cause: java.util.NoSuchElementException: List is empty.
+```
+
+`hasNode()` 轮询 `fetchSemanticsNodes()`，而在交接过程中 Compose 层级不存在的那一瞬，它是**抛异常**而不是
+返回空列表。轮询存在的意义就是熬过这样的瞬间，所以 `hasNode` 现在把这一类异常当作「不在屏上」继续轮询；
+真正的异常仍然原样上报给 `awaitStage` 并按类名列出。
+
+### 验证
+
+- 本地 API 35 模拟器：`AndroidBackAndDeepLinkTest` **连续 6 次**全部 `OK (9 tests)`、`class_failures=0`
+  （修复前是 3 次里红 1 次）；全量插桩 `OK (237 tests)`（475 秒）。
+- Android CI：run `49591087654` 在 head `306bf0b` 上 ✓ 7m14s。
+- Test Lab 远程确认（虚拟 API 31 + 33，`matrix-2oihd5swzkmpn` / `matrices/6566675869808246709`）
+  使用上述 CI 产出的 release 包对，取证时已核对 dex 里**只有新用例名**、旧名 `rootBackFinishesNormally` 为 0：
+
+  ```
+  HStudy-v3.3.6-release.apk            sha256 589eeeb75968e7796d87143fddf6f6265401c96dea62a09609755b06807a06d6
+  HStudy-v3.3.6-release-androidTest.apk sha256 4b6c649ebbbea6e35f116919be85ca9af42cdab5c1bcc9a91ee8bdbca541feb7
+  ```
+
+**方法论沉淀**：凡断言由系统决定的结果（生命周期、进程存亡、权限对话框），用例只能断言
+「没有崩、没有把用户困住」；凡用 `runCatching { … }.getOrNull()` 包起来的句柄，`null` 必须算失败而不是通过。
 
 ## 沿用 v3.3.5 的未覆盖项
 
