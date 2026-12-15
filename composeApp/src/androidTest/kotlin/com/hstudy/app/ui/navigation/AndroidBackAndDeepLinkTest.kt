@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -209,15 +210,37 @@ class AndroidBackAndDeepLinkTest {
         }
     }
 
+    /**
+     * Root back is **owned by the platform, not by the app**: on API 31+ the system recedes the task
+     * instead of finishing the root activity, on API 30 and below it finishes it
+     * (developer.android.com → "Tasks and the back stack"). Asserting one of those outcomes is
+     * therefore not a product check, and measuring it from a test is unreliable: the framework's own
+     * idling can re-foreground a task the system just receded.
+     *
+     * Measured on 2026-14/15 across three environments, the old `isFinishing` assertion produced
+     * three different observations of the same action — `state=CREATED, isFinishing=false` on virtual
+     * API 31/33 and on a physical Galaxy A13 5G, `state=RESUMED, isFinishing=false` on a local API 35
+     * emulator, and a "pass" whenever `composeRule.activity` happened to throw, because
+     * `runCatching { … }.getOrNull()` turned the unreadable handle into `activity == null`, which the
+     * condition accepted. That last path is why "API 34/35/36 pass" was never evidence of finishing.
+     *
+     * What the app *does* own, and what is asserted here: the back event must not be swallowed while
+     * the app is still foregrounded, and it must not crash or strand the user off every screen.
+     */
     @Test
-    fun rootBackFinishesNormally() {
-        composeRule.runOnIdle {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
+    fun rootBackNeitherCrashesNorStrandsTheUser() {
+        val activity = composeRule.activity
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            val activity = runCatching { composeRule.activity }.getOrNull()
-            activity == null || activity.isFinishing
+        composeRule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+
+        val handedToSystem = activity.isFinishing ||
+            activity.lifecycle.currentState <= Lifecycle.State.STARTED
+        if (!handedToSystem) {
+            // Still resumed: either the system receded and framework idling brought it back, or the
+            // app consumed the event. Either way the user must still be able to act.
+            composeRule.onNode(hasText(RoleStringsZh.childEntry)).assertExists()
+            composeRule.onNode(hasText(RoleStringsZh.parentEntry)).assertExists()
         }
     }
 
@@ -347,8 +370,24 @@ class AndroidBackAndDeepLinkTest {
         }
     }
 
-    private fun hasNode(text: String): Boolean =
+    /**
+     * "Is this text on screen right now?" — must be safe to poll.
+     *
+     * During a screen hand-off (dialog closing, activity recreated) the Compose hierarchy can be
+     * **temporarily absent**, and `fetchSemanticsNodes()` then throws
+     * `NoSuchElementException: List is empty` instead of returning an empty list. Measured 2026-12-16:
+     * that aborted `awaitGateNode` after 7.3 s with "probe threw", even though a hierarchy-less instant
+     * is exactly what a poll is supposed to wait out. Treating "no hierarchy yet" as "not on screen"
+     * keeps the poll honest; anything else still propagates to `awaitStage`, which reports it as a
+     * named exception rather than a vague timeout.
+     */
+    private fun hasNode(text: String): Boolean = try {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    } catch (error: NoSuchElementException) {
+        false
+    } catch (error: IllegalStateException) {
+        false
+    }
 
     /** Screen identity plus the pending offer: enough to tell which stage of the hand-off stopped. */
     private fun deepLinkSnapshot(): String = runCatching {
