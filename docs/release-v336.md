@@ -227,13 +227,38 @@ probe threw after 7322ms of 30000ms; cause: java.util.NoSuchElementException: Li
 - Android CI：run `49591087654` 在 head `306bf0b` 上 ✓ 7m14s。iOS 腿两次 `cancelled`
   （容量，非代码；判读见上一节 2 与 4），其缺口由祖先 `9883b8d` 的 Android+iOS 双绿覆盖——
   本次改动只有一个 `androidTest` 文件，不参与 iOS 编译。
-- Test Lab 远程确认（虚拟 API 31 + 33，`matrix-2oihd5swzkmpn` / `matrices/6566675869808246709`）
-  使用上述 CI 产出的 release 包对，取证时已核对 dex 里**只有新用例名**、旧名 `rootBackFinishesNormally` 为 0：
+- Test Lab 远程确认**尚未取得**。第一次尝试（虚拟 API 31 + 33，`matrix-2oihd5swzkmpn` /
+  `matrices/6566675869808246709`）**不是用例失败，而是整轮 0 条结果**：
+  `Test run failed to complete. No test results`，两台设备同样的
+  `FATAL EXCEPTION: main / Process: com.hstudy.app`
+
+  ```
+  java.lang.NoClassDefFoundError: Failed resolution of: Landroidx/tracing/Trace;
+      at androidx.test.runner.AndroidJUnitRunner.onCreate(AndroidJUnitRunner.java:307)
+  Caused by: java.lang.ClassNotFoundException: androidx.tracing.Trace
+  ```
+
+  原因是**上传的包对错了**：这一轮用的是 CI 产出的 release 包对
 
   ```
   HStudy-v3.3.6-release.apk            sha256 589eeeb75968e7796d87143fddf6f6265401c96dea62a09609755b06807a06d6
   HStudy-v3.3.6-release-androidTest.apk sha256 4b6c649ebbbea6e35f116919be85ca9af42cdab5c1bcc9a91ee8bdbca541feb7
   ```
+
+  而 `androidx.tracing` 在 release 形态下被裁剪掉、插桩一启动就崩，这件事 **v3.3.5 已经用五组实验证明结构性不可行**
+  （见本文「本版已落地的变更」第 2 条与 `docs/release-v335.md:53-65`）。产物名里的 `testlab-release` 指的是
+  供 Robo 使用的发布包，不是插桩矩阵该用的包——把它当作插桩上传目标是我这次的判断失误，
+  与本次代码改动无关。正确的重跑必须用 debug 包对：
+
+  ```
+  HStudy-v3.3.6-debug.apk            sha256 b7d023ef4f62e3ad71c402a9f2613e287a7260cb49160c8b0bed8df75a1045a7
+  HStudy-v3.3.6-debug-androidTest.apk sha256 2bf2acbedd06993c455fc4423609f249b5970021bd85b25d3bd07226bbc05de3
+  ```
+
+  两个 debug 测试包都已核对：14 个 dex 中含新用例名 `rootBackNeitherCrashesNorStrandsTheUser`，
+  旧名 `rootBackFinishesNormally` 为 0，且取自 head 为 `306bf0b` 的 run `49591087654`。
+  配额提醒：Spark 虚拟设备 10 作业/天、**每台设备算一个作业**，本日已消耗 5 + 2 = 7，剩 3，
+  因此重跑最多再开 2 台（API 31 + 33）。
 
 **方法论沉淀**：凡断言由系统决定的结果（生命周期、进程存亡、权限对话框），用例只能断言
 「没有崩、没有把用户困住」；凡用 `runCatching { … }.getOrNull()` 包起来的句柄，`null` 必须算失败而不是通过。
