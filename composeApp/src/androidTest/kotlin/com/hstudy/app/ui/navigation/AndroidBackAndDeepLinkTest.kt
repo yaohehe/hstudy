@@ -449,8 +449,24 @@ class AndroidBackAndDeepLinkTest {
     private fun awaitStage(stage: String, expectation: String, timeoutMillis: Long, probe: () -> Boolean) {
         val started = SystemClock.elapsedRealtime()
         var thrown: Throwable? = null
+        // A single failure-time snapshot cannot answer "did this stage ever happen?", which is the
+        // question every one of these flakes turned out to hinge on: the parent-authorization
+        // timeouts show `passwordGate=true` at the moment of capture, yet the gate-absent step that
+        // precedes them had already passed. Sampling inside the polled condition costs one extra
+        // read per second and keeps `waitUntil`'s own idling semantics untouched.
+        val history = StringBuilder()
+        var lastSample = 0L
+        val sampled: () -> Boolean = {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastSample >= 1_000L) {
+                lastSample = now
+                history.append(" +").append(now - started).append("ms ").append(deepLinkSnapshot()).append(';')
+                if (history.length > 3_000) history.delete(0, history.length - 3_000)
+            }
+            probe()
+        }
         try {
-            composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = probe)
+            composeRule.waitUntil(timeoutMillis = timeoutMillis, condition = sampled)
             return
         } catch (error: Throwable) {
             thrown = error
@@ -465,7 +481,10 @@ class AndroidBackAndDeepLinkTest {
                 error.stackTraceToString().lineSequence().filter { it.startsWith("at ") }
                     .take(5).joinToString(" <- ")
         }
-        fail("[$stage] $expectation — $kind after ${elapsed}ms of ${timeoutMillis}ms; cause: $cause; state: ${deepLinkSnapshot()}")
+        fail(
+            "[$stage] $expectation — $kind after ${elapsed}ms of ${timeoutMillis}ms; cause: $cause; " +
+                "state: ${deepLinkSnapshot()}; history:$history"
+        )
     }
 
     private fun awaitGateNode(text: String, stage: String, absent: Boolean = false) {
