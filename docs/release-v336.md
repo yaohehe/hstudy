@@ -7,8 +7,9 @@
 - `80d3c57` 版本号 stamp：3.3.6 / 30306（四处版本位点，`check_release_version.py --tag v3.3.6` 通过）。
 - `73f9e31` `composeApp/proguard-rules.pro` 增加 `-dontobfuscate`（保留 shrinking 与 optimisation）。收益是崩溃栈与 mapping 无需反混淆即可读；代价是发布包 APK 增大 1.14%（实测 11,637,544 B vs 基线 11,506,199 B）且约 1164 个应用类名对外可读。**已逐类审计确认应用内没有任何按名字反射/JNI/`@Keep`/类名分支的依赖**，故关掉重命名不改变行为。注意：它**不能**让 minified 包跑插桩测试（见下条披露的背景，v3.3.5 已用五组实验证明不可行）。
 - 权限矩阵自动化：`PermissionMatrixTest`（4 条用例）+ `scripts/permission_matrix.py`（宿主驱动）。
-- `306bf0b`（PR #20）纯测试改动：root 返回断言改为不替平台决定 finish/退后台，门轮询改为能熬过
-  Compose 层级暂缺的一瞬（+47/−8，仅 `AndroidBackAndDeepLinkTest`）。详见下方披露项。
+- PR #20（`306bf0b` + `a42bc1d`，合并为 main `3700332`）纯测试改动：root 返回不再断言平台
+  自己决定的 finish/退后台，门轮询能熬过 Compose 层级暂缺的一瞬。只动 `AndroidBackAndDeepLinkTest`。
+- PR #22（`41cda6c`）：`awaitStage` 带逐秒历史（同文件，+21/−2）。
 
 ## 披露项：权限矩阵的证据边界（本版新增，务必照实读）
 
@@ -227,7 +228,8 @@ probe threw after 7322ms of 30000ms; cause: java.util.NoSuchElementException: Li
 - Android CI：run `49591087654` 在 head `306bf0b` 上 ✓ 7m14s。iOS 腿两次 `cancelled`
   （容量，非代码；判读见上一节 2 与 4），其缺口由祖先 `9883b8d` 的 Android+iOS 双绿覆盖——
   本次改动只有一个 `androidTest` 文件，不参与 iOS 编译。
-- Test Lab 远程确认**尚未取得**。第一次尝试（虚拟 API 31 + 33，`matrix-2oihd5swzkmpn` /
+- Test Lab 远程确认**第一次尝试无效**（包对错），改用 debug 包对之后的结果见下面「### 3.」。
+  第一次（虚拟 API 31 + 33，`matrix-2oihd5swzkmpn` /
   `matrices/6566675869808246709`）**不是用例失败，而是整轮 0 条结果**：
   `Test run failed to complete. No test results`，两台设备同样的
   `FATAL EXCEPTION: main / Process: com.hstudy.app`
@@ -262,6 +264,57 @@ probe threw after 7322ms of 30000ms; cause: java.util.NoSuchElementException: Li
 
 **方法论沉淀**：凡断言由系统决定的结果（生命周期、进程存亡、权限对话框），用例只能断言
 「没有崩、没有把用户困住」；凡用 `runCatching { … }.getOrNull()` 包起来的句柄，`null` 必须算失败而不是通过。
+
+### 3. 改用 debug 包对之后的远程结果，以及它证伪了第一版替代断言
+
+`matrix-17jun0ktg3hpb` / `matrices/6841460420288820890`（虚拟 API 31 + 33，2026-12-16 07:51，
+上传的是上面那对 **debug** 包，head `306bf0b`）：
+
+| 设备 | 结果 |
+|---|---|
+| 虚拟 API 33 | **237/237 全绿**——`rootBackNeitherCrashesNorStrandsTheUser` 与 `coldActivityRecreationDeepLink…` 都过了 |
+| 虚拟 API 31 | 1 红：`rootBackNeitherCrashesNorStrandsTheUser`，`IllegalStateException: No compose hierarchies found in the app`，落在 `assertExists`（`AndroidBackAndDeepLinkTest.kt:242`） |
+
+也就是说**第一版替代断言自己也是错的**：它用 `activity.lifecycle.currentState <= STARTED` 当作
+「是否已交给系统」的判据，而 Test Lab 虚拟 API 31 上，root 返回之后 **lifecycle 仍是 RESUMED、
+Compose 层级却已经整块 detach**。于是判据选了「仍在前台」这一支，紧接着一句 `assertExists()`
+就撞上没有层级的现场。所以 lifecycle 状态**两个方向都不能**当作「用户正看着应用」的代理。
+`a42bc1d` 把判据换成「层级是否附着」（`composeHierarchyAttached()`：有层级但匹配不到 = 空列表；
+没有层级 = 抛 `IllegalStateException`），只保留可证伪的那一半断言。
+PR #20 在 `a42bc1d` 上 Android 与 iOS **双双转绿**，已合并为 main `3700332`。
+
+### 4. 家长授权交接的 30 秒超时：已排除三种解释，根因未定（本版的已知缺口）
+
+`parentDeepLinkWaitsForPasswordThenNavigatesAndConsumesRoute` 与
+`coldActivityRecreationDeepLink…` 的这一步会偶发红：
+
+```
+[warm parent authorization] parent_weekly_report should have been rendered —
+timed out after 30013ms of 30000ms; cause: ComposeTimeoutException
+```
+
+测得的红率：类整体连跑 **2/11**；单跑该用例 **1/10**；另写的一版逐秒时间线探针 **0/20**。
+隔离执行下从按下正确口令到「门关＝路由消费＝周报渲染」恒定落在 **17.9–19.2 秒**
+（PBKDF2 600k 次迭代，30 秒的绑只有约 2 倍余量）。
+
+关键证据来自 `41cda6c` 加的逐秒历史：整个 30 秒窗口内状态**始终是**
+
+```
+pendingRoute=null, roleSelect=true, passwordGate=true, weeklyReport=false
+```
+
+而它前面的「门已消失」和「路由已消费」两步都是**通过**的。所以真实顺序是：门关过一次 →
+路由被消费 → 应用退回角色选择页、门重新打开，然后**静止 30 秒**。据此已排除：
+
+- **不是慢**——窗口内状态完全不变，加大超时无济于事，只会掩盖；
+- **不是进程/用例间串扰**——单跑（同进程只有这一条）照样红；
+- **不是 Activity 重建**——探针里活动身份 `act=` 全程一致。
+
+**尚未根因**，因此本版不把它写成已修复：这是「家长授权成功后可能退回角色选择页并丢掉深链路由」的
+候选产品缺陷（一旦复现即为用户可见），但在 Test Lab 三个矩阵 × 两台设备（Orchestrator 逐用例新进程）
+上从未出现，本地概率约 1/10，`App.kt` 里「先 `consumePendingRoute()` 再判 role 匹配，不匹配即丢弃」
+的结构与之相容、但还没有直接证据。后续排查入口就是 `41cda6c` 的逐秒历史——下一次红会自动带上序列，
+不需要再专门写探针。
 
 ## 沿用 v3.3.5 的未覆盖项
 
