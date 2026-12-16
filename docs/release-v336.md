@@ -310,11 +310,9 @@ pendingRoute=null, roleSelect=true, passwordGate=true, weeklyReport=false
 - **不是进程/用例间串扰**——单跑（同进程只有这一条）照样红；
 - **不是 Activity 重建**——探针里活动身份 `act=` 全程一致。
 
-**尚未根因**，因此本版不把它写成已修复：这是「家长授权成功后可能退回角色选择页并丢掉深链路由」的
-候选产品缺陷（一旦复现即为用户可见），但在 Test Lab 三个矩阵 × 两台设备（Orchestrator 逐用例新进程）
-上从未出现，本地概率约 1/10，`App.kt` 里「先 `consumePendingRoute()` 再判 role 匹配，不匹配即丢弃」
-的结构与之相容、但还没有直接证据。后续排查入口就是 `41cda6c` 的逐秒历史——下一次红会自动带上序列，
-不需要再专门写探针。
+**尚未根因，已按 P1-09 立案**：完整现场、三条已排除解释、候选机制与关闭门槛见
+[`docs/defect-p1-09-parent-authorization-regression.md`](defect-p1-09-parent-authorization-regression.md)。
+后续取证入口是 `41cda6c`（PR #22）的逐秒历史——下一次红会自动带上序列，不需要再专门写探针。
 
 ## 沿用 v3.3.5 的未覆盖项
 
@@ -322,3 +320,8 @@ iOS 真机原生运行时、TalkBack/Scanner 实机、GA4 DebugView 手工核对
 在 v3.3.5 已被五组实验证明结构性不可行（AGP 把共享类从测试 dex 输入里剔除，R8 又会重命名/裁剪），
 该面仍由 Robo 覆盖。权限矩阵的 API 31/33/34/35/36 腿现在可由 Test Lab 的两个矩阵覆盖（见上一节），
 连着 adb 的设备跑 `scripts/permission_matrix.py` 仍是最直接的复核手段。
+
+本版另有一项**已立案未关闭的产品缺陷 P1-09**（家长授权成功后退回角色选择页、深链路由被丢弃；
+本地约 1/10，Test Lab 未复现），见
+[`docs/defect-p1-09-parent-authorization-regression.md`](defect-p1-09-parent-authorization-regression.md)。
+在它关闭之前，本版不应把这一步的链路描述为"已验证"。
