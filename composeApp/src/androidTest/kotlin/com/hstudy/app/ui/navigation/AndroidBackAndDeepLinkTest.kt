@@ -18,7 +18,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -217,30 +216,44 @@ class AndroidBackAndDeepLinkTest {
      * therefore not a product check, and measuring it from a test is unreliable: the framework's own
      * idling can re-foreground a task the system just receded.
      *
-     * Measured on 2026-14/15 across three environments, the old `isFinishing` assertion produced
-     * three different observations of the same action — `state=CREATED, isFinishing=false` on virtual
-     * API 31/33 and on a physical Galaxy A13 5G, `state=RESUMED, isFinishing=false` on a local API 35
-     * emulator, and a "pass" whenever `composeRule.activity` happened to throw, because
-     * `runCatching { … }.getOrNull()` turned the unreadable handle into `activity == null`, which the
-     * condition accepted. That last path is why "API 34/35/36 pass" was never evidence of finishing.
+     * Measured on 2026-12-14/15/16 across four environments, one and the same action yields:
+     * `state=CREATED` + hierarchy detached on virtual API 31/33 and on a physical Galaxy A13 5G;
+     * `state=RESUMED` + hierarchy **present** on a local API 35 emulator; and `state=RESUMED` +
+     * hierarchy **detached** on Test Lab virtual API 31 (`matrix-17jun0ktg3hpb`, 2026-12-16), which
+     * is the case that falsified the first version of this test — it gated on
+     * `lifecycle.currentState <= STARTED`, treated RESUMED as "still foregrounded", and then failed
+     * inside `assertExists()` with `IllegalStateException: No compose hierarchies found in the app`.
+     * So the lifecycle state is not a usable proxy for "the user is looking at the app" either way.
+     * (The older `isFinishing` assertion also had a false-pass channel:
+     * `runCatching { composeRule.activity }.getOrNull()` turned an unreadable handle into `null`,
+     * which its condition accepted — that is why "API 34/35/36 pass" was never evidence of finishing.)
      *
-     * What the app *does* own, and what is asserted here: the back event must not be swallowed while
-     * the app is still foregrounded, and it must not crash or strand the user off every screen.
+     * What remains checkable is the falsifiable half: **while a Compose hierarchy is attached at all**,
+     * a root back must leave the user on the root screen. A detached hierarchy means the system took
+     * the task, which is not an app failure; navigating away from the root screen while staying
+     * attached is.
      */
     @Test
     fun rootBackNeitherCrashesNorStrandsTheUser() {
         val activity = composeRule.activity
 
+        // Precondition: this has to be a *root* back, not a pop inside a deeper stack.
+        awaitGateNode(RoleStringsZh.childEntry, "root-back precondition")
+        awaitGateNode(RoleStringsZh.parentEntry, "root-back precondition")
+
         composeRule.runOnIdle { activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
 
-        val handedToSystem = activity.isFinishing ||
-            activity.lifecycle.currentState <= Lifecycle.State.STARTED
-        if (!handedToSystem) {
-            // Still resumed: either the system receded and framework idling brought it back, or the
-            // app consumed the event. Either way the user must still be able to act.
-            composeRule.onNode(hasText(RoleStringsZh.childEntry)).assertExists()
-            composeRule.onNode(hasText(RoleStringsZh.parentEntry)).assertExists()
+        if (composeHierarchyAttached()) {
+            awaitStage(
+                stage = "root-back outcome",
+                expectation = "root screen should stay rendered while the hierarchy stays attached",
+                timeoutMillis = 5_000,
+                probe = {
+                    !composeHierarchyAttached() ||
+                        (hasNode(RoleStringsZh.childEntry) && hasNode(RoleStringsZh.parentEntry))
+                },
+            )
         }
     }
 
@@ -383,6 +396,23 @@ class AndroidBackAndDeepLinkTest {
      */
     private fun hasNode(text: String): Boolean = try {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    } catch (error: NoSuchElementException) {
+        false
+    } catch (error: IllegalStateException) {
+        false
+    }
+
+    /**
+     * Whether *any* Compose hierarchy is attached, as distinct from "no node matches".
+     *
+     * `fetchSemanticsNodes()` throws `IllegalStateException: No compose hierarchies found in the app`
+     * when the window has no Compose root, and returns an empty list when a root exists but the
+     * matcher hits nothing — the two are otherwise indistinguishable, and only the second one means
+     * the user was navigated somewhere unexpected.
+     */
+    private fun composeHierarchyAttached(): Boolean = try {
+        composeRule.onAllNodesWithText(RoleStringsZh.childEntry).fetchSemanticsNodes()
+        true
     } catch (error: NoSuchElementException) {
         false
     } catch (error: IllegalStateException) {
