@@ -678,7 +678,7 @@ fun ParentSettingsScreen(
                     }
 
                     // ===== 分享使用数据（v3.2.0，spec §5：语言项下方）=====
-                    val analyticsEnabled by app.userPreferences.analyticsEnabled.collectAsState(initial = true)
+                    val analyticsEnabled by app.userPreferences.analyticsEnabled.collectAsState(initial = false)
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
