@@ -17,7 +17,7 @@
   站点 v3.3.4 卡片「隐私开关，默认关闭」三处都写的是默认关闭，而代码缺省 `true` 会让
   `AppGraph.bootstrap()` 在第一条 emission 上调用 `setAnalyticsCollectionEnabled(true)`——
   manifest 里 `firebase_analytics_collection_enabled=false` 只在那条协程跑完前有效。
-  **设计文档 `docs/superpowers/specs/2026-11-07-...:11` 当时写的是「默认开启」，本版以隐私口径为准，
+  **设计文档 `docs/superpowers/specs/2026-11-07-hstudy-analytics-firebase-design.md:11` 当时写的是「默认开启」，本版以隐私口径为准，
   该 spec 的这一条被此变更取代。**
   **升级影响必须一并说明**：从未手动碰过这个开关的老用户，升级后 `analytics_enabled` 键仍不存在 →
   读作缺省 `false` → **停止上报**（崩溃/性能/使用统计都不再进 Firebase），需要家长主动打开才恢复。
