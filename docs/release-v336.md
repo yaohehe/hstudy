@@ -10,6 +10,19 @@
 - PR #20（`306bf0b` + `a42bc1d`，合并为 main `3700332`）纯测试改动：root 返回不再断言平台
   自己决定的 finish/退后台，门轮询能熬过 Compose 层级暂缺的一瞬。只动 `AndroidBackAndDeepLinkTest`。
 - PR #22（`41cda6c`）：`awaitStage` 带逐秒历史（同文件，+21/−2）。
+- **`9c7ff6d` 隐私默认值改为「关」**（`UserPreferences.analyticsEnabled` 的缺省由 `true` 改成 `false`，
+  `ParentSettingsScreen` 的 `initial` 同步）。原因不是新增策略，而是**修正与既有对外陈述的矛盾**：
+  应用内文案（`SettingsStrings.kt:366`「开启"分享使用数据"后，才会向 Firebase 上报…」）、
+  `docs/acceptance-v334-stability-remediation.md:49,106`「Android manifest 与 iOS 启动默认关闭采集」、
+  站点 v3.3.4 卡片「隐私开关，默认关闭」三处都写的是默认关闭，而代码缺省 `true` 会让
+  `AppGraph.bootstrap()` 在第一条 emission 上调用 `setAnalyticsCollectionEnabled(true)`——
+  manifest 里 `firebase_analytics_collection_enabled=false` 只在那条协程跑完前有效。
+  **设计文档 `docs/superpowers/specs/2026-11-07-...:11` 当时写的是「默认开启」，本版以隐私口径为准，
+  该 spec 的这一条被此变更取代。**
+  **升级影响必须一并说明**：从未手动碰过这个开关的老用户，升级后 `analytics_enabled` 键仍不存在 →
+  读作缺省 `false` → **停止上报**（崩溃/性能/使用统计都不再进 Firebase），需要家长主动打开才恢复。
+  这条是有意选择（与告知一致），不是回归；GA4 DebugView 的手工核对也应在**缺省态**下先确认「无事件」，
+  再打开开关确认「有事件」。
 
 ## 披露项：权限矩阵的证据边界（本版新增，务必照实读）
 
