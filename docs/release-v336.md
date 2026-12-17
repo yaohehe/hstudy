@@ -353,7 +353,12 @@ iOS 真机原生运行时、TalkBack/Scanner 实机仍未覆盖；minified 包�
 "SDK 已交给 Play services 队列"这一层。核对完成后已 `setprop debug.firebase.analytics.app .none.`
 并 `pm clear com.hstudy.app` 复原。剩余项：控制台 DebugView 目视确认事件名与**无敏感标签**。
 
-本版另有一项**已立案未关闭的产品缺陷 P1-09**（家长授权成功后退回角色选择页、深链路由被丢弃；
-累计 **3/76 ≈ 4%**，Test Lab 未复现），见
-[`docs/defect-p1-09-parent-authorization-regression.md`](defect-p1-09-parent-authorization-regression.md)。
-在它关闭之前，本版不应把这一步的链路描述为"已验证"。
+本版另有两项**已立案未关闭的产品缺陷**：
+
+- **P1-09**：家长授权成功后退回角色选择页、深链路由被丢弃（累计 **3/76 ≈ 4%**，Test Lab 未复现），
+  见 [`docs/defect-p1-09-parent-authorization-regression.md`](defect-p1-09-parent-authorization-regression.md)。
+  在它关闭之前，本版不应把这条链路描述为"已验证"。
+- **P1-10**：物理机 Galaxy A13 5G 的 Robo 无障碍审计报出 **9 条警告**（触摸目标 5、内容标签 4）
+  与 17 条低对比度不严重问题，与站点 v3.3.4 卡片「48dp 触控」的对外表述冲突，
+  见 [`docs/defect-p1-10-device-accessibility-warnings.md`](defect-p1-10-device-accessibility-warnings.md)。
+  在该项定位并复测之前，「48dp 触控」应视为**未完全成立**。
