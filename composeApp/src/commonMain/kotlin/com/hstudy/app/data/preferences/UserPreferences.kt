@@ -142,7 +142,7 @@ class UserPreferences(private val dataStore: DataStore<Preferences> = dataStoreI
         val LAST_SYNC_DATE = stringPreferencesKey("last_sync_date") // 上次设备间数据同步日期（yyyy-MM-dd）
         val SYNC_REMINDER_ENABLED = booleanPreferencesKey("sync_reminder_enabled") // 定期同步提醒开关
         val LAST_MANDATORY_PENALTY_DATE = stringPreferencesKey("last_mandatory_penalty_date") // 已处理每日必须扣分的最后日期
-        val ANALYTICS_ENABLED = booleanPreferencesKey("analytics_enabled") // 分享使用数据开关，缺省 true
+        val ANALYTICS_ENABLED = booleanPreferencesKey("analytics_enabled") // 分享使用数据开关，缺省 false
         // ===== 番茄钟时间戳锚定会话（v3.3.1 D-05/07，指令 §4.2；键名沿用指令的 pomodoro_active_* 前缀） =====
         // 唯一权威状态源 = 下面这组键（跨导航/跨进程都从这里恢复，绝不存"剩余秒数"）。
         val POMODORO_SESSION_START = longPreferencesKey("pomodoro_active_start_time") // 本段起点（epoch ms）
@@ -166,7 +166,7 @@ class UserPreferences(private val dataStore: DataStore<Preferences> = dataStoreI
 
     val currentRole: Flow<String?> = dataStore.data.map { it[ROLE_KEY] }
     val appLanguage: Flow<String?> = dataStore.data.map { it[LANGUAGE_KEY] }
-    val analyticsEnabled: Flow<Boolean> = dataStore.data.map { it[ANALYTICS_ENABLED] ?: true }
+    val analyticsEnabled: Flow<Boolean> = dataStore.data.map { it[ANALYTICS_ENABLED] ?: false }
     val hasOnboarded: Flow<Boolean> = dataStore.data.map { it[HAS_ONBOARDED] ?: false }
     val parentPassword: Flow<String?> = dataStore.data.map { it[PARENT_PASSWORD] }
     val hasParentPassword: Flow<Boolean> = dataStore.data.map { !it[PARENT_PASSWORD].isNullOrEmpty() }
@@ -209,6 +209,11 @@ class UserPreferences(private val dataStore: DataStore<Preferences> = dataStoreI
 
     suspend fun setAnalyticsEnabled(value: Boolean) {
         dataStore.edit { it[ANALYTICS_ENABLED] = value }
+    }
+
+    /** 回到安装态：删掉键，让 [analyticsEnabled] 走缺省分支，与 clearRole/clearParentPassword 同形。 */
+    suspend fun clearAnalyticsEnabled() {
+        dataStore.edit { it.remove(ANALYTICS_ENABLED) }
     }
 
     suspend fun setOnboarded(value: Boolean) {

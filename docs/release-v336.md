@@ -10,6 +10,19 @@
 - PR #20（`306bf0b` + `a42bc1d`，合并为 main `3700332`）纯测试改动：root 返回不再断言平台
   自己决定的 finish/退后台，门轮询能熬过 Compose 层级暂缺的一瞬。只动 `AndroidBackAndDeepLinkTest`。
 - PR #22（`41cda6c`）：`awaitStage` 带逐秒历史（同文件，+21/−2）。
+- **`9c7ff6d` 隐私默认值改为「关」**（`UserPreferences.analyticsEnabled` 的缺省由 `true` 改成 `false`，
+  `ParentSettingsScreen` 的 `initial` 同步）。原因不是新增策略，而是**修正与既有对外陈述的矛盾**：
+  应用内文案（`SettingsStrings.kt:366`「开启"分享使用数据"后，才会向 Firebase 上报…」）、
+  `docs/acceptance-v334-stability-remediation.md:49,106`「Android manifest 与 iOS 启动默认关闭采集」、
+  站点 v3.3.4 卡片「隐私开关，默认关闭」三处都写的是默认关闭，而代码缺省 `true` 会让
+  `AppGraph.bootstrap()` 在第一条 emission 上调用 `setAnalyticsCollectionEnabled(true)`——
+  manifest 里 `firebase_analytics_collection_enabled=false` 只在那条协程跑完前有效。
+  **设计文档 `docs/superpowers/specs/2026-11-07-hstudy-analytics-firebase-design.md:11` 当时写的是「默认开启」，本版以隐私口径为准，
+  该 spec 的这一条被此变更取代。**
+  **升级影响必须一并说明**：从未手动碰过这个开关的老用户，升级后 `analytics_enabled` 键仍不存在 →
+  读作缺省 `false` → **停止上报**（崩溃/性能/使用统计都不再进 Firebase），需要家长主动打开才恢复。
+  这条是有意选择（与告知一致），不是回归；GA4 DebugView 的手工核对也应在**缺省态**下先确认「无事件」，
+  再打开开关确认「有事件」。
 
 ## 披露项：权限矩阵的证据边界（本版新增，务必照实读）
 
@@ -316,12 +329,31 @@ pendingRoute=null, roleSelect=true, passwordGate=true, weeklyReport=false
 
 ## 沿用 v3.3.5 的未覆盖项
 
-iOS 真机原生运行时、TalkBack/Scanner 实机、GA4 DebugView 手工核对仍未覆盖；minified 包的插桩测试
+iOS 真机原生运行时、TalkBack/Scanner 实机仍未覆盖；minified 包的插桩测试
 在 v3.3.5 已被五组实验证明结构性不可行（AGP 把共享类从测试 dex 输入里剔除，R8 又会重命名/裁剪），
 该面仍由 Robo 覆盖。权限矩阵的 API 31/33/34/35/36 腿现在可由 Test Lab 的两个矩阵覆盖（见上一节），
 连着 adb 的设备跑 `scripts/permission_matrix.py` 仍是最直接的复核手段。
 
+### GA4 DebugView 核对（2026-12-17，**只完成设备侧，控制台侧未完成**）
+
+在 API 35 模拟器上对 `9c7ff6d` 的包做两态核对（`pm clear` 后全新安装态）：
+
+| 状态 | 开关 | 设备侧证据 |
+|---|---|---|
+| 缺省（从未碰过） | `uiautomator` 读到 `checked=false` | `FA: App measurement disabled via the manifest`，**0 条事件日志** |
+| 打开后 | `checked=true` | `FA: Logging screen view … parent_home / role_select / child_home`，并有 `Connecting to remote service` + `Processing queued up service tasks: N` |
+
+两点结论成立：**新缺省确实是关**（UI 与 Firebase 行为一致，隐私文案从此为真）；**Firebase 链路本身没坏**
+（打开即产事件），所以缺省态的沉默是 consent 门，不是配置失效。
+另外这组对照顺带排除了一个疑虑：`setprop debug.firebase.analytics.app` 打开的 DebugView 模式
+**不会绕过** consent 门（两次都在 debug 模式下，事件只在打开后出现）。
+
+**未完成的部分要说清**：Firebase 控制台的 DebugView 面板在三次重载（含应用保持前台、事件持续产出）
+后仍停在「正在加载…」，因此**没有拿到"事件在 GA 控制台可见"的目视证据**；设备侧只到
+"SDK 已交给 Play services 队列"这一层。核对完成后已 `setprop debug.firebase.analytics.app .none.`
+并 `pm clear com.hstudy.app` 复原。剩余项：控制台 DebugView 目视确认事件名与**无敏感标签**。
+
 本版另有一项**已立案未关闭的产品缺陷 P1-09**（家长授权成功后退回角色选择页、深链路由被丢弃；
-本地约 1/10，Test Lab 未复现），见
+累计 **3/76 ≈ 4%**，Test Lab 未复现），见
 [`docs/defect-p1-09-parent-authorization-regression.md`](defect-p1-09-parent-authorization-regression.md)。
 在它关闭之前，本版不应把这一步的链路描述为"已验证"。
