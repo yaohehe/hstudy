@@ -21,6 +21,7 @@ import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.ui.common.HStudyTopBar
 import com.hstudy.app.ui.common.ResponsiveContent
+import com.hstudy.app.ui.common.minimumTouchTarget
 import kotlinx.coroutines.launch
 
 @Composable
@@ -57,21 +58,25 @@ fun ParentTaskManageScreen(
                 FilterChip(
                     selected = selectedCategory == null,
                     onClick = { selectedCategory = null },
+                    modifier = Modifier.minimumTouchTarget(),
                     label = { Text(taskList.filterAll) }
                 )
                 FilterChip(
                     selected = selectedCategory == TaskCategory.BASIC,
                     onClick = { selectedCategory = if (selectedCategory == TaskCategory.BASIC) null else TaskCategory.BASIC },
+                    modifier = Modifier.minimumTouchTarget(),
                     label = { Text(taskList.filterBasic) }
                 )
                 FilterChip(
                     selected = selectedCategory == TaskCategory.ENHANCEMENT,
                     onClick = { selectedCategory = if (selectedCategory == TaskCategory.ENHANCEMENT) null else TaskCategory.ENHANCEMENT },
+                    modifier = Modifier.minimumTouchTarget(),
                     label = { Text(taskList.filterEnhancement) }
                 )
                 FilterChip(
                     selected = selectedCategory == TaskCategory.HABIT,
                     onClick = { selectedCategory = if (selectedCategory == TaskCategory.HABIT) null else TaskCategory.HABIT },
+                    modifier = Modifier.minimumTouchTarget(),
                     label = { Text(taskList.filterHabits) }
                 )
             }

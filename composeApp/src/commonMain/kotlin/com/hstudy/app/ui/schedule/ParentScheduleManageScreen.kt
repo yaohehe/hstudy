@@ -21,6 +21,7 @@ import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.ui.common.HStudyTopBar
 import com.hstudy.app.ui.common.ResponsiveContent
+import com.hstudy.app.ui.common.minimumTouchTarget
 import kotlinx.coroutines.launch
 
 /**
@@ -261,6 +262,7 @@ private fun ScheduleEditDialog(
                 ) {
                     emojiOptions.forEach { e ->
                         FilterChip(selected = emoji == e, onClick = { emoji = e },
+                            modifier = Modifier.minimumTouchTarget(),
                             label = { Text(e, style = MaterialTheme.typography.titleMedium) })
                     }
                 }

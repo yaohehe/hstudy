@@ -17,6 +17,12 @@ class AccessibilitySourceTest {
     @Test fun compactFilterChipsHaveMinimumTouchTargets() {
         val source = readSource("ui/child/ChildTaskListScreen.kt")
         assertTrue(source.split("minimumTouchTarget()").size - 1 >= 4)
+        val parentTasks = readSource("ui/parent/ParentTaskManageScreen.kt")
+        assertTrue(parentTasks.split("minimumTouchTarget()").size - 1 >= 4)
+        val schedule = readSource("ui/schedule/ParentScheduleManageScreen.kt")
+        assertTrue(schedule.contains("minimumTouchTarget()"))
+        val stepper = readSource("ui/common/CommonComponents.kt")
+        assertTrue(stepper.split("minimumTouchTarget()").size - 1 >= 2)
     }
 
     private fun readSource(relative: String): String {
