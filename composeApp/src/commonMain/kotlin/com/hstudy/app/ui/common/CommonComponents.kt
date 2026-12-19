@@ -177,7 +177,7 @@ private fun NumberStepper(
 ) {
     val strings = LocalStrings.current.common
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalIconButton(onClick = onDecrement) {
+        FilledTonalIconButton(onClick = onDecrement, modifier = Modifier.minimumTouchTarget()) {
             Icon(Icons.Filled.Remove, contentDescription = strings.decreaseLabel(label))
         }
         Column(
@@ -187,7 +187,7 @@ private fun NumberStepper(
             Text(value, style = MaterialTheme.typography.titleLarge)
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        FilledTonalIconButton(onClick = onIncrement) {
+        FilledTonalIconButton(onClick = onIncrement, modifier = Modifier.minimumTouchTarget()) {
             Icon(Icons.Filled.Add, contentDescription = strings.increaseLabel(label))
         }
     }
