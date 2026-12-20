@@ -32,6 +32,8 @@ class AccessibilitySourceTest {
         val assignTask = readSource("ui/parent/ParentAssignTaskScreen.kt")
         assertTrue(assignTask.split("contentDescription = strings.").size - 1 >= 4)
         assertTrue(source.contains("notCheckedInContentDescription"))
+        val rewardEdit = readSource("ui/parent/ParentRewardEditScreen.kt")
+        assertTrue(rewardEdit.contains("contentDescription = optionLabel"))
     }
 
     private fun readSource(relative: String): String {
