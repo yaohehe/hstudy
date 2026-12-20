@@ -23,6 +23,9 @@ class AccessibilitySourceTest {
         assertTrue(schedule.contains("minimumTouchTarget()"))
         val stepper = readSource("ui/common/CommonComponents.kt")
         assertTrue(stepper.split("minimumTouchTarget()").size - 1 >= 2)
+        val rewardManage = readSource("ui/parent/ParentRewardManageScreen.kt")
+        assertTrue(rewardManage.contains("minimumTouchTarget()"))
+        assertFalse(rewardManage.contains("Modifier.height(24.dp)"))
     }
 
     private fun readSource(relative: String): String {

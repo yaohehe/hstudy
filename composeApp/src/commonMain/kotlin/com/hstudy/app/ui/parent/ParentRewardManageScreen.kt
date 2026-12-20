@@ -12,6 +12,7 @@ import com.hstudy.app.ui.theme.WindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hstudy.app.AppGraph
 import com.hstudy.app.data.local.entity.RewardEntity
@@ -20,6 +21,7 @@ import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.ui.common.HStudyTopBar
 import com.hstudy.app.ui.common.ResponsiveContent
+import com.hstudy.app.ui.common.minimumTouchTarget
 import kotlinx.coroutines.launch
 
 @Composable
@@ -109,12 +111,18 @@ private fun RewardManageCard(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(localizedPresetText(reward.name, displayLanguage), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        localizedPresetText(reward.name, displayLanguage),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     AssistChip(
                         onClick = {},
                         label = { Text(localizedPresetText(reward.category, displayLanguage), style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.height(24.dp)
+                        modifier = Modifier.minimumTouchTarget()
                     )
                 }
                 if (reward.description.isNotEmpty()) {
