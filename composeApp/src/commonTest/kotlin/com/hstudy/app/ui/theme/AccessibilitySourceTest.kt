@@ -29,6 +29,8 @@ class AccessibilitySourceTest {
         val parentHome = readSource("ui/parent/ParentHomeScreen.kt")
         assertTrue(parentHome.contains("contentDescription = spec.title"))
         assertTrue(parentHome.contains("strings.syncOverdueTitle(syncDaysAgo)"))
+        val assignTask = readSource("ui/parent/ParentAssignTaskScreen.kt")
+        assertTrue(assignTask.split("contentDescription = strings.").size - 1 >= 4)
     }
 
     private fun readSource(relative: String): String {

@@ -10,6 +10,8 @@ import com.hstudy.app.ui.theme.WindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hstudy.app.AppGraph
@@ -77,24 +79,28 @@ fun ParentAssignTaskScreen(
                                 value = title, onValueChange = { title = it },
                                 label = { Text(strings.titleLabel) },
                                 placeholder = { Text(strings.titlePlaceholder) },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = strings.titleLabel },
+                                singleLine = true
                             )
                             OutlinedTextField(
                                 value = description, onValueChange = { description = it },
                                 label = { Text(strings.descriptionLabel) },
-                                modifier = Modifier.fillMaxWidth(), minLines = 2
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = strings.descriptionLabel },
+                                minLines = 2
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 OutlinedTextField(
                                     value = points, onValueChange = { points = it.filter { c -> c.isDigit() } },
                                     label = { Text(strings.pointsLabel) },
-                                    modifier = Modifier.weight(1f), singleLine = true
+                                    modifier = Modifier.weight(1f).semantics { contentDescription = strings.pointsLabel },
+                                    singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = parentNote, onValueChange = { parentNote = it },
                                     label = { Text(strings.noteLabel) },
                                     placeholder = { Text(strings.notePlaceholder) },
-                                    modifier = Modifier.weight(2f), singleLine = true
+                                    modifier = Modifier.weight(2f).semantics { contentDescription = strings.noteLabel },
+                                    singleLine = true
                                 )
                             }
 
