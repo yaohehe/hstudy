@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hstudy.app.AppGraph
@@ -234,7 +236,7 @@ fun ParentHomeScreen(
                     if (syncDaysAgo > 7) {
                         Card(
                             onClick = { onNavigate(Screen.ParentSettings.route) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = strings.syncOverdueTitle(syncDaysAgo) },
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
                         ) {
                             Row(
@@ -372,7 +374,7 @@ private fun ControlTileRow(
 private fun ControlTile(spec: ControlSpec, onNavigate: (String) -> Unit, modifier: Modifier = Modifier) {
     OutlinedCard(
         onClick = { onNavigate(spec.route) },
-        modifier = modifier,
+        modifier = modifier.semantics { contentDescription = spec.title },
         shape = MaterialTheme.shapes.large
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
