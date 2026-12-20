@@ -49,6 +49,7 @@ data class TaskListStrings(
     val filterHabits: String,
     val undoButton: String,
     val completedContentDescription: String,
+    val notCheckedInContentDescription: String,
     val mandatoryBadge: String,
     val proofButton: String,
     val revertedClawedBackMessage: (title: String, points: Int) -> String,
@@ -107,6 +108,7 @@ val TaskListStringsZh = TaskListStrings(
     filterHabits = "习惯",
     undoButton = "撤销",
     completedContentDescription = "已完成(点击撤销)",
+    notCheckedInContentDescription = "未打卡(点击打卡)",
     mandatoryBadge = "⚠必须",
     proofButton = "📷 证明",
     revertedClawedBackMessage = { title, points -> "↩️ 已撤销 $title，扣回 $points 分" },
@@ -135,6 +137,7 @@ val TaskListStringsEn = TaskListStrings(
     filterHabits = "Habits",
     undoButton = "Undo",
     completedContentDescription = "Checked in (tap to undo)",
+    notCheckedInContentDescription = "Not checked in (tap to check in)",
     mandatoryBadge = "⚠ Must-do",
     proofButton = "📷 Proof",
     revertedClawedBackMessage = { title, points ->
