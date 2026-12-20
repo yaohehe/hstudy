@@ -1,7 +1,7 @@
 # P1-10 真机无障碍审计报出触摸目标与内容标签警告，与 v3.3.4 对外声明冲突
 
 - **编号**：P1-10（接 P1-09）
-- **状态**：**OPEN（已立案；9 条警告已逐条取到 dp 与元素路径，控件级映射仍未证实）**
+- **状态**：**OPEN（5 条触摸目标已归属：#1/#4=奖励卡片 AssistChip、#5=裁切假阳性；剩余 4 条内容标签未映射）**
 - **来源**：Firebase Test Lab **物理机** Galaxy A13 5G（API 33）Robo 自动测试，
   `matrix-2ekrv42c5snx3` / `matrices/6020366886355403020`，2026-12-17 22:24，矩阵结论**成功**（1 台通过 / 0 失败）
 - **上传包**：CI run `49922444084`（head `41cda6c`）的 debug app 包，sha256 `a21f9ba6f887c37c6444da3ba6bb01c74953763fa65bc32ce8f646b2eb7d316e`
@@ -53,11 +53,31 @@
 
 | # | 示例数 | 实测 | 元素路径 | 截图 | 屏幕 |
 |---|---|---|---|---|---|
-| 1 | 14 | 高度 **35dp** | `content/ComposeView[1]/View[1]/View[1]/View[1]/View[1]/View[7]/View[3]` | 未采集 | 未确认 |
+| 1 | 14 | 高度 **35dp** | `content/ComposeView[1]/View[1]/View[1]/View[1]/View[1]/View[7]/View[3]` | `92.png`（另 `93.png`、`96.png`） | Reward store management（家长端） |
 | 2 | 2 | 高度 **32dp** | `content/ComposeView[1]/View[1]/View[1]/View[1]/View[4]` | `18.png` | Task management（家长端） |
 | 3 | 1 | 宽度 **44dp** | `content/ViewGroup[1]/View[1]/View[1]/View[1]/View[1]/View[8]` | `126.png` | Add schedule 对话框 |
 | 4 | 5 | 宽度 **7dp** | `content/ComposeView[1]/View[1]/View[1]/View[1]/View[1]/View[7]/View[7]` | `131.png` | Reward store management（家长端） |
 | 5 | 1 | 高度 **26dp** | `content/ComposeView[1]/View[1]/View[1]/View[1]/ScrollView[1]/View[11]/View[4]` | `33.png` | My study pet（孩子端） |
+
+### 触摸目标三条（#1 / #4 / #5）的 composable 归属
+
+| # | composable | 判定依据 |
+|---|---|---|
+| **#1 + #4** | `composeApp/src/commonMain/kotlin/com/hstudy/app/ui/parent/ParentRewardManageScreen.kt` 的 `RewardManageCard` → 类别 `AssistChip(onClick = {}, modifier = Modifier.height(24.dp))`（原 114–118 行） | 见下 |
+| **#5** | **不是小控件**：`composeApp/src/commonMain/kotlin/com/hstudy/app/ui/pet/ChildPetScreen.kt` 底部一行装饰商店的 `Buy` `Button`（`heightIn(min = 48.dp)`），被屏幕底边 / Snackbar 裁切 | 见下 |
+
+- **#1 与 #4 是同一个控件**。#1 的示例图（`92.png`、`93.png`、`96.png`）与 #4 的 `131.png` 是同一屏；
+  截图里类别 chip 被挤成 "Foo/d"、"Outi/ngs"、"Ite"、"Pr" 这种换行/截断形态。该屏其余可点控件只有
+  48dp 的 IconButton 与 FAB，代码里唯一被硬压高度、且 `onClick = {}` 的可点控件就是这个 `AssistChip`：
+  标题短时 chip 有宽度但高度被压扁（Robo 记 35dp 高），标题长时被前面的 `Text` 挤到几乎没宽度（Robo 记 7dp 宽）。
+- **#5 是裁切，不是可交互目标偏小**：`33.png` 里底部 "Rainbow Paradise / Buy" 的 Buy 钮被
+  Snackbar（"Not enough points — 100 needed"）压在下半截；在 API 35 模拟器上把宠物页滚到底，
+  同样出现一个被屏幕底边截断的 Buy（`57.9×41.1dp @854,2292-1006,2400`），整个滚动过程仅此一处。
+  判定为**工具测量假阳性（裁切边界）**，不是布局缺陷；未删声明，依据留在此处。
+
+补充一条测量机制：本地 `uiautomator` 看这些 chip 是 `58.7×48dp`（M3 的 `minimumInteractiveComponentSize`
+把 touch bounds 撑到 48dp），而 Robo 量的是未撑开的布局尺寸（32dp / 35dp / 7dp）——这正是
+“本地 0 违规 / Robo 报违规”落差的来源。
 
 ### 内容标签（4 条警告；另有 5 不严重 / 4 提示未列入本表）
 
@@ -73,16 +93,17 @@
 1. **违规重心在家长端，不在孩子端**：9 条里 5 条落在家长端屏（任务管理、奖励商店管理、家长控制台、
    布置今日任务、Edit reward），2 条落在孩子端（宠物页、今日打卡），1 条是日程对话框，1 条未确认。
    此前把整改重点放在孩子端功能页族是**方向性误判**。
-2. **#4 很可能不是真缺陷**：`131.png` 里那条被点亮的 7dp 宽节点位置对应**输入框光标**，
-   光标不是可交互目标。这条要按"疑似工具误报"处理，但**必须先证实**（见关闭门槛 1），不能直接删声明。
+2. **#4 不是光标**（更正上一版判断）：早先凭 `131.png` 里的小标签猜它是输入框光标，本轮对照源码与
+   截图确认它就是被挤窄的类别 `AssistChip`——是真缺陷，且与 #1 同源（见上节）。
 3. **#3 与 #9 的根节点不是 `ComposeView`**（分别是 `ViewGroup` / `View`），与截图一致：
    它们位于**独立窗口**（Dialog / 下拉弹出层），不是主导航屏内容。这类节点在 `uiautomator`
    主窗口 dump 里根本扫不到，这解释了上一轮"本地扫到 0"与 Robo 报 5 条之间的落差。
 
 ## 本文件**不**声称已经做到的部分（重要）
 
-1. **元素路径不等于可组合项名**。路径只给 `View[n]` 序号，把序号映射到具体 composable
-   需要额外证据（语义树 dump 或截图高亮叠加），本轮**没有**完成这一步；屏幕列是人工比对截图的结果。
+1. **元素路径不等于可组合项名**。路径只给 `View[n]` 序号；#1 / #4 / #5 已通过「示例截图 + 源码里该屏
+   唯一候选控件 + 本地复现」三元证据归属到具体 composable（见上节），**#2 / #3 的归属仍是推断**
+   （Task management 筛选 chip、Add schedule 的 emoji chip，已按此修复），内容标签 #6–#9 未做 composable 归属。
    （更正：先前版本写"控制台明细只给每屏示例数和截图、无法归属"——那是把**分类标题**的无效锚点
    `console.firebase.google.com/#touchTargetSize` 误当成了**行内**「查看」动作。行内动作确实给出 dp 与元素路径。）
 2. **按文字定位的自动化导航不可靠**：`Achievement badges`、`study performance`、`Check-in` 三次
@@ -100,10 +121,13 @@
 
 ## 关闭门槛
 
-1. 把上表 9 条 `View[n]` 路径**映射到可组合项**：在 debug 构建里给这些屏的候选容器加
-   `semantics { testTag = ... }` 后 dump 语义树，或用截图高亮逐条比对；**不接受**只凭序号推断。
-2. 单独判定 **#4（7dp 宽）是否为输入光标**：若是工具误报，写明判定依据（哪个 TextField、光标节点属性），
-   而不是直接删掉声明；若不是，它是最严重的一条。
-3. 修完后**同一物理机型**重跑 Robo，给出 5 / 4 的前后对比计数。
+1. 把剩余 4 条**内容标签**警告（#6–#9）映射到可组合项并修复（触摸目标 5 条已完成归属）。
+2. 修完后**同一物理机型**重跑 Robo，给出 5 / 4 的前后对比计数。
+
+已关闭的门槛：
+- 触摸目标 #1 / #4 已归属到 `RewardManageCard` 的类别 `AssistChip`（去掉 `height(24.dp)`、加
+  `minimumTouchTarget()`，并让标题 `weight(1f, fill = false)` 不再挤压它）。
+- #4 不是光标（上一版的猜测已更正）；#5 判定为裁切导致的测量假阳性并留下依据。
+- #2 / #3 按推断修复（#25）：Task management 筛选 `FilterChip`、日程对话框 emoji `FilterChip` 与时间步进器。
 
 在此之前，站点与验收文档里「48dp 触控」的表述应视为**未完全成立**，v3.3.6 的发布说明需要带上本项。
