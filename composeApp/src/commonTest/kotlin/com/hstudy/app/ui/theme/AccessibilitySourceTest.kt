@@ -26,6 +26,9 @@ class AccessibilitySourceTest {
         val rewardManage = readSource("ui/parent/ParentRewardManageScreen.kt")
         assertTrue(rewardManage.contains("minimumTouchTarget()"))
         assertFalse(rewardManage.contains("Modifier.height(24.dp)"))
+        val parentHome = readSource("ui/parent/ParentHomeScreen.kt")
+        assertTrue(parentHome.contains("contentDescription = spec.title"))
+        assertTrue(parentHome.contains("strings.syncOverdueTitle(syncDaysAgo)"))
     }
 
     private fun readSource(relative: String): String {
