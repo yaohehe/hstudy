@@ -243,8 +243,8 @@ private fun ScheduleEditDialog(
         title = { Text(if (schedule == null) strings.addSchedule else strings.editTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 时间选择（步进器，避免文本输入光标问题）
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 时间选择（步进器，避免文本输入光标问题）；标签单独一行，给步进器留出完整宽度
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(strings.timeLabel, style = MaterialTheme.typography.labelMedium)
                     com.hstudy.app.ui.common.HourMinuteStepper(
                         hour = hour,

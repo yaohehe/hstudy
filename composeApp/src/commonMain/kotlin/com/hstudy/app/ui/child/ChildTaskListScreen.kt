@@ -112,13 +112,37 @@ fun ChildTaskListScreen(
         },
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = MaterialTheme.colorScheme.inverseSurface,
-                    // 暗色审计 D2：tertiary 压在 inverseSurface 上浅色 2.07:1、深色 1.33:1，
-                    // 改用 inversePrimary（浅色 7.85:1 / 深色 4.87:1，与 M3 Snackbar 默认动作角色一致）
-                    actionColor = MaterialTheme.colorScheme.inversePrimary
-                )
+                // M3 Snackbar 的动作钮高度不足 48dp（Robo 复测：触摸目标 26dp × 5）；改成自绘动作钮并加
+                // minimumTouchTarget()。颜色沿用暗色审计 D2 的 inverseSurface / inversePrimary。
+                val visuals = data.visuals
+                Surface(
+                    shape = SnackbarDefaults.shape,
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            visuals.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (visuals.actionLabel != null) {
+                            TextButton(
+                                onClick = { data.performAction() },
+                                modifier = Modifier.minimumTouchTarget()
+                            ) {
+                                Text(
+                                    visuals.actionLabel!!,
+                                    color = MaterialTheme.colorScheme.inversePrimary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     ) { padding ->
@@ -358,8 +382,10 @@ private fun ChildTaskCard(
                             pressedScale = 0.85f
                         )
                         .semantics {
-                            if (!isCompleted || isRejected) {
-                                contentDescription = strings.notCheckedInContentDescription
+                            contentDescription = if (isCompleted && !isRejected) {
+                                strings.completedContentDescription
+                            } else {
+                                strings.notCheckedInContentDescription
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -367,7 +393,7 @@ private fun ChildTaskCard(
                     if (isCompleted && !isRejected) {
                         Icon(
                             Icons.Filled.Check,
-                            contentDescription = strings.completedContentDescription,
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSecondary,
                             modifier = Modifier.size(30.dp)
                         )

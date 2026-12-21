@@ -12,6 +12,7 @@ import com.hstudy.app.ui.theme.WindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hstudy.app.AppGraph
 import com.hstudy.app.data.local.entity.TaskCategory
@@ -131,12 +132,19 @@ private fun TaskManageCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(localizedPresetText(task.title, displayLanguage), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        localizedPresetText(task.title, displayLanguage),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     SuggestionChip(
                         onClick = {},
                         label = { Text(categoryLabel, style = MaterialTheme.typography.labelSmall) },
-                        border = null
+                        border = null,
+                        modifier = Modifier.minimumTouchTarget()
                     )
                 }
                 if (task.description.isNotEmpty()) {
