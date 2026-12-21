@@ -1,7 +1,8 @@
 # P1-10 真机无障碍审计报出触摸目标与内容标签警告，与 v3.3.4 对外声明冲突
 
 - **编号**：P1-10（接 P1-09）
-- **状态**：**OPEN（5 条触摸目标已归属：#1/#4=奖励卡片 AssistChip、#5=裁切假阳性；剩余 4 条内容标签未映射）**
+- **状态**：**OPEN（9 条均已归属到 composable 并在 main 修复：触摸 #1/#4=奖励卡片 AssistChip、#5=裁切假阳性；
+  内容标签 #6–#9=四处语义标签；待同机型 Robo 重跑取前后对比）**
 - **来源**：Firebase Test Lab **物理机** Galaxy A13 5G（API 33）Robo 自动测试，
   `matrix-2ekrv42c5snx3` / `matrices/6020366886355403020`，2026-12-17 22:24，矩阵结论**成功**（1 台通过 / 0 失败）
 - **上传包**：CI run `49922444084`（head `41cda6c`）的 debug app 包，sha256 `a21f9ba6f887c37c6444da3ba6bb01c74953763fa65bc32ce8f646b2eb7d316e`
@@ -88,11 +89,29 @@
 | 8 | 1 | `content/ComposeView[1]/View[1]/View[1]/View[1]/View[7]/View[4]/View[1]` | `38.png` | Today's Check-in（孩子端） |
 | 9 | 1 | `content/View[1]/View[1]/View[1]/ScrollView[1]/View[7]` | `68.png` | Edit reward（分类下拉展开态） |
 
+### 内容标签四条（#6–#9）的 composable 归属与修复
+
+四条同属一个形态：可点 / 可编辑节点自身的 `text` 与 `content-desc` 都为空，可见文字只在子 `Text` 节点上
+（本地 `uiautomator` dump 复核到同一现象）。按「示例截图 + 源码该屏唯一候选 + 本地 dump」归属：
+
+| # | 屏 / 文件 | composable | 修法 | PR |
+|---|---|---|---|---|
+| 6 | Parent console `ui/parent/ParentHomeScreen.kt` | `ControlTile`（15 张菜单卡）的 `OutlinedCard(onClick = …)`，及同步逾期 `Card(onClick = …ParentSettings)` | 卡片 modifier 上加 `semantics { contentDescription = spec.title }`（逾期卡用 `strings.syncOverdueTitle(syncDaysAgo)`） | #27 |
+| 7 | Assign today's task `ui/parent/ParentAssignTaskScreen.kt` | 4 个 `OutlinedTextField`（title / description / points / note） | 每个加 `semantics { contentDescription = strings.xxxLabel }`（`titleLabel`/`descriptionLabel`/`pointsLabel`/`noteLabel`） | #28 |
+| 8 | Today's Check-in `ui/child/ChildTaskListScreen.kt` | 任务卡首个子节点——56dp 圆形打卡钮 `Box`（未打卡态只有 emoji `Text`；完成态已有 `completedContentDescription`） | `TaskListStrings` 新增 `notCheckedInContentDescription`（zh「未打卡(点击打卡)」/ en "Not checked in (tap to check in)"），未打卡态在 `Box` 上挂 `semantics { contentDescription = … }`；并在 `scripts/i18n_template_diff.py` 的 `DISCLOSED_RESIDUALS` 登记（否则 i18n 模板闸门报 1 invented） | #29 |
+| 9 | Edit reward 分类下拉 `ui/parent/ParentRewardEditScreen.kt` | `ExposedDropdownMenu` 里 7 个 `DropdownMenuItem`（Robo 的 `…/ScrollView[1]/View[7]` = 第 7 项 "Other"） | 每个 item 加 `semantics { contentDescription = optionLabel }` | #30 |
+
+设备端复验（API 35 模拟器，重装 debug APK 后 dump）：四处改动的可点 / 可编辑节点都多出一个与自身同边界的
+子语义节点，`content-desc` 即上表文字；Card 一处 `NAF` 计数由 2 → 0。
+
+**保留的限定**：Compose 把这些 `contentDescription` 放在**子语义节点**上，`uiautomator` 里可点节点自身仍是
+`text=""` / `content-desc=""`。Robo 的「无标签」判定是否认子节点的 `content-desc`，只能在同机型 Robo 重跑时确认。
+
 ### 从这张表能得到的三条结论
 
 1. **违规重心在家长端，不在孩子端**：9 条里 5 条落在家长端屏（任务管理、奖励商店管理、家长控制台、
-   布置今日任务、Edit reward），2 条落在孩子端（宠物页、今日打卡），1 条是日程对话框，1 条未确认。
-   此前把整改重点放在孩子端功能页族是**方向性误判**。
+   布置今日任务、Edit reward），2 条落在孩子端（宠物页、今日打卡），1 条是日程对话框，1 条是奖励卡片类别 chip
+   （后经示例图确认同为 Reward store management）。此前把整改重点放在孩子端功能页族是**方向性误判**。
 2. **#4 不是光标**（更正上一版判断）：早先凭 `131.png` 里的小标签猜它是输入框光标，本轮对照源码与
    截图确认它就是被挤窄的类别 `AssistChip`——是真缺陷，且与 #1 同源（见上节）。
 3. **#3 与 #9 的根节点不是 `ComposeView`**（分别是 `ViewGroup` / `View`），与截图一致：
@@ -101,9 +120,9 @@
 
 ## 本文件**不**声称已经做到的部分（重要）
 
-1. **元素路径不等于可组合项名**。路径只给 `View[n]` 序号；#1 / #4 / #5 已通过「示例截图 + 源码里该屏
-   唯一候选控件 + 本地复现」三元证据归属到具体 composable（见上节），**#2 / #3 的归属仍是推断**
-   （Task management 筛选 chip、Add schedule 的 emoji chip，已按此修复），内容标签 #6–#9 未做 composable 归属。
+1. **元素路径不等于可组合项名**。路径只给 `View[n]` 序号；#1 / #4 / #5 与内容标签 #6–#9 已通过
+   「示例截图 + 源码里该屏唯一候选控件 + 本地 dump 复现」三元证据归属到具体 composable（见上两节），
+   **#2 / #3 的归属仍是推断**（Task management 筛选 chip、Add schedule 的 emoji chip，已按此修复）。
    （更正：先前版本写"控制台明细只给每屏示例数和截图、无法归属"——那是把**分类标题**的无效锚点
    `console.firebase.google.com/#touchTargetSize` 误当成了**行内**「查看」动作。行内动作确实给出 dp 与元素路径。）
 2. **按文字定位的自动化导航不可靠**：`Achievement badges`、`study performance`、`Check-in` 三次
@@ -121,13 +140,16 @@
 
 ## 关闭门槛
 
-1. 把剩余 4 条**内容标签**警告（#6–#9）映射到可组合项并修复（触摸目标 5 条已完成归属）。
-2. 修完后**同一物理机型**重跑 Robo，给出 5 / 4 的前后对比计数。
+1. **同一物理机型**（Galaxy A13 5G / API 33）重跑 Robo，给出触摸目标 5 与内容标签 4 的前后对比计数。
+   这是唯一还没做的一项：若重跑后 #6–#9 仍报，说明 Robo 不认子语义节点的 `contentDescription`，
+   需要换语义挂法（`mergeDescendants` 或把文字并到节点本身）而不是继续加 `semantics`。
 
 已关闭的门槛：
 - 触摸目标 #1 / #4 已归属到 `RewardManageCard` 的类别 `AssistChip`（去掉 `height(24.dp)`、加
-  `minimumTouchTarget()`，并让标题 `weight(1f, fill = false)` 不再挤压它）。
+  `minimumTouchTarget()`，并让标题 `weight(1f, fill = false)` 不再挤压它），PR #26。
 - #4 不是光标（上一版的猜测已更正）；#5 判定为裁切导致的测量假阳性并留下依据。
 - #2 / #3 按推断修复（#25）：Task management 筛选 `FilterChip`、日程对话框 emoji `FilterChip` 与时间步进器。
+- 内容标签 #6–#9 已归属到具体 composable 并修复入 main（见上节：PR #27 / #28 / #29 / #30）；
+  #8 新增的读屏文案同时在 `scripts/i18n_template_diff.py` 的 `DISCLOSED_RESIDUALS` 登记。
 
 在此之前，站点与验收文档里「48dp 触控」的表述应视为**未完全成立**，v3.3.6 的发布说明需要带上本项。
