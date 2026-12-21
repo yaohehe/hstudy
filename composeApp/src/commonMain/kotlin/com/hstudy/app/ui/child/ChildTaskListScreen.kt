@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hstudy.app.AppGraph
@@ -354,7 +356,12 @@ private fun ChildTaskCard(
                         .bouncyClickable(
                             onClick = if (isCompleted && !isRejected) onUndo else onComplete,
                             pressedScale = 0.85f
-                        ),
+                        )
+                        .semantics {
+                            if (!isCompleted || isRejected) {
+                                contentDescription = strings.notCheckedInContentDescription
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (isCompleted && !isRejected) {

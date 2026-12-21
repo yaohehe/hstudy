@@ -529,6 +529,7 @@ class StringsCopyTest {
             zh.filterHabits to en.filterHabits,
             zh.undoButton to en.undoButton,
             zh.completedContentDescription to en.completedContentDescription,
+            zh.notCheckedInContentDescription to en.notCheckedInContentDescription,
             zh.mandatoryBadge to en.mandatoryBadge,
             zh.proofButton to en.proofButton,
             // v3.3.1 D-03（指令 §4.1）：审批态小标里的 3 个静态槽 + 重新打卡引导钮

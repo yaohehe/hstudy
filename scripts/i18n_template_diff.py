@@ -1273,6 +1273,10 @@ DISCLOSED_RESIDUALS = [
     {"page": None, "table": "重新打卡", "table_field": "TaskListStrings.recheckInButton",
      "reason": "v3.3.1 D-03 指令 §4.1-2 新写文案：REJECTED 态「重新打卡」引导钮（checkInForTask 对 "
                "REJECTED 天然新建 PENDING，本槽只是把该路径做成可见入口）；整枝表组内该中文值唯一持有者"},
+    {"page": None, "table": "未打卡(点击打卡)", "table_field": "TaskListStrings.notCheckedInContentDescription",
+     "reason": "v3.3.6 P1-10 #8 新写文案：今日打卡屏 56dp 打卡钮在未打卡态的读屏描述（未打卡态点击节点原先"
+               "只有 emoji 文本、无描述），与 completedContentDescription「已完成(点击撤销)」对称；"
+               "两语由 StringsCopyTest.taskListCopyDiffers 钉死"},
     # ---- v3.3.1 D-10（家长撤回审批闭环 指令 §4.4）：历史 APPROVED 卡撤回钮/弹窗/snackbar 新写文案（表侧单边 5 条）----
     # 这批是 D-10 修复的**新写**词面：迁移前页面（W3_REV aae364e 与现工作区）历史卡只读、没有撤回
     # 控件，所以五条都没有页面原文可比。静态三条由 ParentPointsCopyTest.parentApprovalCopyDiffers
