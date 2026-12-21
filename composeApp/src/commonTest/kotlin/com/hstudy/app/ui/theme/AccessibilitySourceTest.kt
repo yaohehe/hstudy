@@ -41,6 +41,8 @@ class AccessibilitySourceTest {
         assertTrue(petState.contains("contentDescription = strings.previewTitle"))
         assertTrue(source.contains("strings.completedContentDescription"))
         assertTrue(stepper.contains("width(32.dp)"))
+        assertTrue(source.contains("localizedPresetText(task.description, displayLanguage)"))
+        assertFalse(Regex("""(?m)^\s*Text\(task\.description""").containsMatchIn(source))
     }
 
     private fun readSource(relative: String): String {
