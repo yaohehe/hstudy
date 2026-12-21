@@ -18,7 +18,7 @@ class AccessibilitySourceTest {
         val source = readSource("ui/child/ChildTaskListScreen.kt")
         assertTrue(source.split("minimumTouchTarget()").size - 1 >= 4)
         val parentTasks = readSource("ui/parent/ParentTaskManageScreen.kt")
-        assertTrue(parentTasks.split("minimumTouchTarget()").size - 1 >= 4)
+        assertTrue(parentTasks.split("minimumTouchTarget()").size - 1 >= 5)
         val schedule = readSource("ui/schedule/ParentScheduleManageScreen.kt")
         assertTrue(schedule.contains("minimumTouchTarget()"))
         val stepper = readSource("ui/common/CommonComponents.kt")
@@ -34,6 +34,13 @@ class AccessibilitySourceTest {
         assertTrue(source.contains("notCheckedInContentDescription"))
         val rewardEdit = readSource("ui/parent/ParentRewardEditScreen.kt")
         assertTrue(rewardEdit.contains("contentDescription = optionLabel"))
+        val childHome = readSource("ui/child/ChildHomeScreen.kt")
+        assertTrue(childHome.contains("contentDescription = title"))
+        assertTrue(childHome.contains("contentDescription = entry.title"))
+        val petState = readSource("ui/pet/PetState.kt")
+        assertTrue(petState.contains("contentDescription = strings.previewTitle"))
+        assertTrue(source.contains("strings.completedContentDescription"))
+        assertTrue(stepper.contains("width(32.dp)"))
     }
 
     private fun readSource(relative: String): String {

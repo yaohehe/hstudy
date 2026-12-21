@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -488,7 +490,7 @@ fun ChildHomeScreen(
                 if (dueMistakes.isNotEmpty()) {
                     Card(
                         onClick = { onNavigate(com.hstudy.app.ui.navigation.Screen.ChildMistakeList.route) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = strings.mistakesDueTitle(dueMistakes.size) },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
                     ) {
                         Row(
@@ -892,7 +894,7 @@ private fun StepSection(
         entries.forEach { entry ->
             Card(
                 onClick = { onNavigate(entry.route) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).semantics { contentDescription = entry.title },
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -951,7 +953,7 @@ private fun MyGoalCard(
                 val remaining = (mainWish.targetPoints - mainWish.savedPoints).coerceAtLeast(0)
                 Card(
                     onClick = { onNavigate(com.hstudy.app.ui.navigation.Screen.ChildWishGoal.route) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = strings.wishGoalNameLabel(localizedPresetText(mainWish.name, displayLanguage)) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -977,7 +979,7 @@ private fun MyGoalCard(
             // 下个可兑换的奖励 / 可兑换数量
             Card(
                 onClick = { onNavigate(com.hstudy.app.ui.navigation.Screen.ChildRewardStore.route) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = strings.entryRewardStoreTitle },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1036,7 +1038,7 @@ private fun HomeCtaCard(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.semantics { contentDescription = title },
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)

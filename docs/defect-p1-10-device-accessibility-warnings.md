@@ -1,8 +1,8 @@
 # P1-10 真机无障碍审计报出触摸目标与内容标签警告，与 v3.3.4 对外声明冲突
 
 - **编号**：P1-10（接 P1-09）
-- **状态**：**OPEN（9 条均已归属到 composable 并在 main 修复：触摸 #1/#4=奖励卡片 AssistChip、#5=裁切假阳性；
-  内容标签 #6–#9=四处语义标签；待同机型 Robo 重跑取前后对比）**
+- **状态**：**复测后仍 OPEN**（2026-12-21 同机型 Robo 复测：警告 9→7、建议 35→33；#1/#4 的 35dp 与三条内容标签已消，
+  剩 7 条见「复测（2026-12-21）」一节）
 - **来源**：Firebase Test Lab **物理机** Galaxy A13 5G（API 33）Robo 自动测试，
   `matrix-2ekrv42c5snx3` / `matrices/6020366886355403020`，2026-12-17 22:24，矩阵结论**成功**（1 台通过 / 0 失败）
 - **上传包**：CI run `49922444084`（head `41cda6c`）的 debug app 包，sha256 `a21f9ba6f887c37c6444da3ba6bb01c74953763fa65bc32ce8f646b2eb7d316e`
@@ -138,15 +138,65 @@
    父节点，`uiautomator` 的 `clickable` 计数会**低估**真实可点击区域。所以"本地扫到 0"不等于"没有违规"。
    本轮还多了一条具体原因：Dialog / 下拉弹出层是**独立窗口**，主窗口 dump 取不到（见上表 #3、#9）。
 
+## 复测（2026-12-21，同一物理机型）
+
+- matrix `matrix-1kff2n0jvg9ij`（`testlab/histories/bh.580e0f30f049504f/matrices/6971318621825775779`）：
+  Galaxy A13 5G / API 33 / en_US / 竖屏，2026-12-21 23:21 开跑，**成功**（45 分 11 秒）
+- 制品目录：`web-build_20261221_w55w`（基线为 `web-build_20261217_8r1d`）
+- 被测包：`main` `0635af3` 的 `assembleDebug`（含 #25–#30 全部修复），sha256
+  `1fbc489cdbaf428e8d49824b377b5d2deb7f713fdff21f799b73e0c1e8af8654`
+
+| 问题类型 | 基线 warnings | 复测 warnings | 变化 |
+|---|---|---|---|
+| 触摸目标的大小 | 5 | 5 | 35dp×14 已消；其余换形（见下表） |
+| 内容标签 | 4 | 2 | Parent console / Assign today's task / Edit reward 三条已消 |
+| 低对比度（不严重） | 17 | 17 | 未变 |
+| 提示 | 4 | 4 | 未变 |
+| **合计** | **35** | **33** | |
+
+### 复测后剩余 7 条（明细对话框读出的 dp / 路径 / 图）
+
+| 类型 | 度量 · 示例数 | 元素路径 | 截图 | 归属 |
+|---|---|---|---|---|
+| 触摸目标 | 高度 32dp · 1 | `…/View[4]` | `118.png` | Task management 卡片的 `SuggestionChip`（"Advanced" 类别徽章被标题挤成竖排）——上一轮只修了筛选 `FilterChip` |
+| 触摸目标 | 宽度 7dp · 1 | `…/View[1]/View[6]/View[7]` | `32.png` | Reward store management 的残留（待定位） |
+| 触摸目标 | 高度 26dp · 1 | `…/ScrollView[1]/View[11]/View[4]` | `45.png` | My study pet 的 `Buy` 被 Snackbar / 屏幕底边裁切（与 #5 同一假阳性） |
+| 触摸目标 | 高度 26dp · 5 | `…/View[7]/View[5]/View[1]` | `165.png` | **新增**：Today's Check-in 的 Snackbar「Undo」动作钮（`showSnackbar(actionLabel = strings.undoButton)`） |
+| 触摸目标 | 宽度 44dp · 2 | `ViewGroup[1]/…/View[1]/View[8]` | `195.png` | Add schedule 对话框里的残留（待定位） |
+| 内容标签 | — · 1 | `…/ScrollView[1]/View[2]` | `170.png` | **新增**：My Study（孩子端首页）某节点无标签 |
+| 内容标签 | — · 1 | `…/View[7]/View[3]/View[1]` | `185.png` | Today's Check-in 第 3 张卡为**已完成态**——#8 只给未打卡态挂了描述，完成态未挂 |
+
+### 复测后修复
+
+- **32dp · Task management**：`ParentTaskManageScreen` 的任务卡 `SuggestionChip` 加 `minimumTouchTarget()`，
+  标题改 `weight(1f, fill = false)` + 省略号，不再把徽章挤成竖排。
+- **44dp · Add schedule 对话框**：`HourMinuteStepper` 间距 8→4、数值列宽 52→32，并把 `Time` 标签提到单独一行
+  （原一行总宽超出对话框 272dp 的可用宽度，把最后一个步进钮挤到 43.8dp）。
+- **26dp×5 · Today's Check-in 的 Snackbar「Undo」**：`ChildTaskListScreen` 改为自定义 Snackbar host 内容，
+  动作钮 `TextButton` 加 `minimumTouchTarget()`（本地 dump 由 26dp → 48dp）。
+- **内容标签 · 完成态打卡钮**：`ChildTaskListScreen` 打卡钮两种状态都挂 `contentDescription`
+  （完成态 `completedContentDescription`），Check 图标去掉重复描述。
+- **内容标签 · 孩子端首页**：`HomeCtaCard`、`PetPreviewCard`、错题提醒卡、`StepEntry` 卡、心愿卡、奖励商店卡
+  补 `contentDescription`（本地 dump：首页可点卡片现在带 `🎯 Today's must-dos`、`My study pet · Pet Egg` 等）。
+- **未修**：7dp · Reward store 残留（本地模拟器未复现该 7dp 元素）；26dp · My study pet（仍按裁切假阳性）。
+
+### 从复测得到的结论
+
+1. **修复有效但不彻底**：35dp 奖励芯片（14 例）与三条内容标签消失；但同类控件还有漏网的
+   （Task management 卡的 `SuggestionChip`、Snackbar 动作钮、完成态打卡钮、孩子端首页卡片）。
+2. **子语义节点上的 `contentDescription` 对 Robo 是有效的**：Parent Console 卡片、Assign today's task 字段、
+   Edit reward 下拉修复前都被报，修复后不再出现在警告里——「Robo 不认子语义节点」的担心不成立。
+3. 触摸目标 5 → 5 是**换形**而非没变化：基线那 5 条里能被真正修掉的是 35dp 那一族。
+
 ## 关闭门槛
 
-1. **同一物理机型**（Galaxy A13 5G / API 33）重跑 Robo，给出触摸目标 5 与内容标签 4 的前后对比计数。
-   这是唯一还没做的一项：若重跑后 #6–#9 仍报，说明 Robo 不认子语义节点的 `contentDescription`，
-   需要换语义挂法（`mergeDescendants` 或把文字并到节点本身）而不是继续加 `semantics`。
+1. 修掉「复测后剩余 7 条」表里的各项（其中 26dp 的 My study pet 一条按裁切假阳性保留依据），
+   **同一物理机型**再跑一次 Robo 取最终前后对比。
 
 已关闭的门槛：
+- 基线复测：2026-12-21 同机型 Robo 重跑完成（9 → 7 warnings、35 → 33 建议；见「复测」一节）。
 - 触摸目标 #1 / #4 已归属到 `RewardManageCard` 的类别 `AssistChip`（去掉 `height(24.dp)`、加
-  `minimumTouchTarget()`，并让标题 `weight(1f, fill = false)` 不再挤压它），PR #26。
+  `minimumTouchTarget()`，并让标题 `weight(1f, fill = false)` 不再挤压它），PR #26；复测确认 35dp 已消失。
 - #4 不是光标（上一版的猜测已更正）；#5 判定为裁切导致的测量假阳性并留下依据。
 - #2 / #3 按推断修复（#25）：Task management 筛选 `FilterChip`、日程对话框 emoji `FilterChip` 与时间步进器。
 - 内容标签 #6–#9 已归属到具体 composable 并修复入 main（见上节：PR #27 / #28 / #29 / #30）；
