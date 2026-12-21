@@ -8,6 +8,8 @@ import com.hstudy.app.ui.theme.WindowSizeClass
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.hstudy.app.AppGraph
 import com.hstudy.app.data.local.entity.RewardEntity
@@ -132,12 +134,14 @@ fun ParentRewardEditScreen(
                         onDismissRequest = { categoryExpanded = false }
                     ) {
                         categoryOptions.forEach { opt ->
+                            val optionLabel = localizedPresetText(opt, displayLanguage)
                             DropdownMenuItem(
-                                text = { Text(localizedPresetText(opt, displayLanguage)) },
+                                text = { Text(optionLabel) },
                                 onClick = {
                                     category = opt
                                     categoryExpanded = false
-                                }
+                                },
+                                modifier = Modifier.semantics { contentDescription = optionLabel }
                             )
                         }
                     }
