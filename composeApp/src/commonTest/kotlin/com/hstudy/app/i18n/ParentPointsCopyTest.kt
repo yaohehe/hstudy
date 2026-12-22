@@ -1,5 +1,6 @@
 package com.hstudy.app.i18n
 
+import com.hstudy.app.ui.parent.approvalDescriptionText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -47,6 +48,38 @@ class ParentPointsCopyTest {
         assertEquals("1 time", en.timesCount(1))
         assertEquals("3次", zh.timesCount(3))
         assertEquals("3 times", en.timesCount(3))
+    }
+
+    @Test
+    fun approvalDescriptionResolverLocalisesAllPrefixes() {
+        val zh = AppStringsZh.parentApproval
+        val en = AppStringsEn.parentApproval
+        fun z(raw: String) = approvalDescriptionText(raw, zh, DisplayLanguage.ZH)
+        fun e(raw: String) = approvalDescriptionText(raw, en, DisplayLanguage.EN)
+        // 中文侧：模板与 DB canonical 原文同形（逐字节回显），预设标题原样
+        assertEquals("完成任务：复习回顾", z("完成任务：复习回顾"))
+        assertEquals("错题复习：主动回忆-做对", z("错题复习：主动回忆-做对"))
+        assertEquals("举一反三思考: 追及问题", z("举一反三思考: 追及问题"))
+        assertEquals("完成每日目标：阅读30分钟", z("完成每日目标：阅读30分钟"))
+        assertEquals("每日学习目标全部达成奖励", z("每日学习目标全部达成奖励"))
+        assertEquals("习惯打卡: 早睡早起", z("习惯打卡: 早睡早起"))
+        assertEquals("完成布置任务: 数学卷", z("完成布置任务: 数学卷"))
+        assertEquals("专注「自由学习」25分钟", z("专注「自由学习」25分钟"))
+        // 英文侧：前缀走英文模板、预设标题走 registry 英译（未命中保留原文）
+        assertEquals("Task completed: Review and recap", e("完成任务：复习回顾"))
+        assertEquals("Mistake review: 主动回忆-做对", e("错题复习：主动回忆-做对"))
+        assertEquals("Variation practice: 追及问题", e("举一反三思考: 追及问题"))
+        assertEquals("Daily goal completed: Read for 30 minutes", e("完成每日目标：阅读30分钟"))
+        assertEquals("All daily goals completed reward", e("每日学习目标全部达成奖励"))
+        assertEquals("Habit check-in: Early to bed, early to rise", e("习惯打卡: 早睡早起"))
+        assertEquals("Assignment done: 数学卷", e("完成布置任务: 数学卷"))
+        assertEquals("Focus on Free study for 25 min", e("专注「自由学习」25分钟"))
+        assertEquals("Focus on Review mistakes for 15 min", e("专注「复习错题」15分钟"))
+        assertEquals("Focus on 自定义 for 30 min", e("专注「自定义」30分钟"))
+        // 未命中前缀 / 畸形专注串：原样保留
+        assertEquals("家长手动加分", e("家长手动加分"))
+        assertEquals("专注「自由学习」abc分钟", e("专注「自由学习」abc分钟"))
+        assertEquals("专注「自由学习」25分钟!", e("专注「自由学习」25分钟!"))
     }
 
     @Test
@@ -134,6 +167,21 @@ class ParentPointsCopyTest {
         assertEquals("1 request pending review", en.pendingCountLabel(1))
         assertEquals("完成任务：复习回顾", zh.taskCompleteDescription("复习回顾"))
         assertEquals("Task completed: Review and recap", en.taskCompleteDescription("Review and recap"))
+        // 其余审批描述前缀（DB 存 canonical 中文，渲染时按语言取词）
+        assertEquals("错题复习：主动回忆-做对", zh.mistakeReviewDescription("主动回忆-做对"))
+        assertEquals("Mistake review: Active recall", en.mistakeReviewDescription("Active recall"))
+        assertEquals("举一反三思考: 追及问题", zh.variationDescription("追及问题"))
+        assertEquals("Variation practice: Catch-up problem", en.variationDescription("Catch-up problem"))
+        assertEquals("完成每日目标：阅读30分钟", zh.dailyTargetDescription("阅读30分钟"))
+        assertEquals("Daily goal completed: Read for 30 minutes", en.dailyTargetDescription("Read for 30 minutes"))
+        assertEquals("每日学习目标全部达成奖励", zh.dailyTargetAllDoneDescription)
+        assertEquals("All daily goals completed reward", en.dailyTargetAllDoneDescription)
+        assertEquals("习惯打卡: 早睡早起", zh.habitCheckInDescription("早睡早起"))
+        assertEquals("Habit check-in: Early to bed, early to rise", en.habitCheckInDescription("Early to bed, early to rise"))
+        assertEquals("完成布置任务: 数学卷", zh.assignmentDescription("数学卷"))
+        assertEquals("Assignment done: Math paper", en.assignmentDescription("Math paper"))
+        assertEquals("专注「自由学习」25分钟", zh.focusDescription("自由学习", 25))
+        assertEquals("Focus on Free study for 25 min", en.focusDescription("Free study", 25))
         assertEquals("待发放总积分：+12 分", zh.pendingPointsLabel(12))
         assertEquals("+12 points to award", en.pendingPointsLabel(12))
         assertEquals("+1 point to award", en.pendingPointsLabel(1))

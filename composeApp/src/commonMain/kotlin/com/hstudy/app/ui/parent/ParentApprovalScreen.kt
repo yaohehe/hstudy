@@ -17,6 +17,7 @@ import com.hstudy.app.AppGraph
 import com.hstudy.app.data.local.entity.ApprovalStatus
 import com.hstudy.app.data.local.entity.PointApprovalEntity
 import com.hstudy.app.data.repository.PointRepository
+import com.hstudy.app.i18n.DisplayLanguage
 import com.hstudy.app.i18n.LocalDisplayLanguage
 import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.ParentApprovalStrings
@@ -515,20 +516,35 @@ private fun statusLabel(status: ApprovalStatus, strings: ParentApprovalStrings):
 }
 
 /**
- * 审批描述的显示文本。DB 存的是写入时的 canonical 中文（如「完成任务：复习回顾」），
- * 渲染时识别「完成任务：<标题>」前缀，走双语模板 + 预设标题本地化；其余原样（命中注册表才翻）。
+ * 审批描述的显示文本。DB 存的是写入时的 canonical 中文（如「完成任务：复习回顾」「错题复习：…」），
+ * 渲染时按已知前缀走双语模板 + 预设标题本地化（preset 未命中则保留原文）；其余原样。
  */
 @Composable
-private fun approvalDescriptionText(approval: PointApprovalEntity): String {
-    val strings = LocalStrings.current.parentApproval
-    val displayLanguage = LocalDisplayLanguage.current
-    val prefix = "完成任务："
-    return if (approval.description.startsWith(prefix)) {
-        strings.taskCompleteDescription(
-            localizedPresetText(approval.description.removePrefix(prefix), displayLanguage)
-        )
-    } else {
-        localizedPresetText(approval.description, displayLanguage)
+private fun approvalDescriptionText(approval: PointApprovalEntity): String =
+    approvalDescriptionText(approval.description, LocalStrings.current.parentApproval, LocalDisplayLanguage.current)
+
+internal fun approvalDescriptionText(
+    raw: String,
+    strings: ParentApprovalStrings,
+    displayLanguage: DisplayLanguage
+): String {
+    fun payload(prefix: String): String =
+        localizedPresetText(raw.removePrefix(prefix), displayLanguage)
+    return when {
+        raw.startsWith("完成任务：") -> strings.taskCompleteDescription(payload("完成任务："))
+        raw.startsWith("错题复习：") -> strings.mistakeReviewDescription(payload("错题复习："))
+        raw.startsWith("举一反三思考: ") -> strings.variationDescription(payload("举一反三思考: "))
+        raw.startsWith("完成每日目标：") -> strings.dailyTargetDescription(payload("完成每日目标："))
+        raw == "每日学习目标全部达成奖励" -> strings.dailyTargetAllDoneDescription
+        raw.startsWith("习惯打卡: ") -> strings.habitCheckInDescription(payload("习惯打卡: "))
+        raw.startsWith("完成布置任务: ") -> strings.assignmentDescription(payload("完成布置任务: "))
+        raw.startsWith("专注「") && raw.endsWith("分钟") -> {
+            val close = raw.indexOf('」')
+            val minutes = if (close > 0) raw.substring(close + 1, raw.length - 2).toIntOrNull() else null
+            if (close <= 0 || minutes == null) localizedPresetText(raw, displayLanguage)
+            else strings.focusDescription(localizedPresetText(raw.substring(3, close), displayLanguage), minutes)
+        }
+        else -> localizedPresetText(raw, displayLanguage)
     }
 }
 
