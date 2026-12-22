@@ -17,8 +17,10 @@ import com.hstudy.app.AppGraph
 import com.hstudy.app.data.local.entity.ApprovalStatus
 import com.hstudy.app.data.local.entity.PointApprovalEntity
 import com.hstudy.app.data.repository.PointRepository
+import com.hstudy.app.i18n.LocalDisplayLanguage
 import com.hstudy.app.i18n.LocalStrings
 import com.hstudy.app.i18n.ParentApprovalStrings
+import com.hstudy.app.i18n.localizedPresetText
 import com.hstudy.app.platform.AnalyticsEvent
 import com.hstudy.app.platform.AnalyticsReporter
 import com.hstudy.app.ui.common.HStudyTopBar
@@ -303,7 +305,7 @@ fun ParentApprovalScreen(
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(approval.description, style = MaterialTheme.typography.bodyMedium)
+                                        Text(approvalDescriptionText(approval), style = MaterialTheme.typography.bodyMedium)
                                         Text(
                                             formatTime(approval.requestedAt),
                                             style = MaterialTheme.typography.labelSmall,
@@ -451,7 +453,7 @@ private fun ApprovalCard(
                 )
             }
             // ===== 主体：内容 + 提交时间 + 加粗大号申请分值 =====
-            Text(approval.description, style = MaterialTheme.typography.bodyLarge)
+            Text(approvalDescriptionText(approval), style = MaterialTheme.typography.bodyLarge)
             Text(formatTime(approval.requestedAt), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
@@ -504,6 +506,24 @@ private fun statusLabel(status: ApprovalStatus, strings: ParentApprovalStrings):
     ApprovalStatus.REJECTED -> strings.statusRejected
     ApprovalStatus.CANCELLED -> strings.statusCancelled
     ApprovalStatus.REVOKED -> strings.statusRevoked
+}
+
+/**
+ * 审批描述的显示文本。DB 存的是写入时的 canonical 中文（如「完成任务：复习回顾」），
+ * 渲染时识别「完成任务：<标题>」前缀，走双语模板 + 预设标题本地化；其余原样（命中注册表才翻）。
+ */
+@Composable
+private fun approvalDescriptionText(approval: PointApprovalEntity): String {
+    val strings = LocalStrings.current.parentApproval
+    val displayLanguage = LocalDisplayLanguage.current
+    val prefix = "完成任务："
+    return if (approval.description.startsWith(prefix)) {
+        strings.taskCompleteDescription(
+            localizedPresetText(approval.description.removePrefix(prefix), displayLanguage)
+        )
+    } else {
+        localizedPresetText(approval.description, displayLanguage)
+    }
 }
 
 private fun formatTime(millis: Long): String {

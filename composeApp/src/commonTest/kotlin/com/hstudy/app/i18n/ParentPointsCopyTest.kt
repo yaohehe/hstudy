@@ -132,6 +132,8 @@ class ParentPointsCopyTest {
         assertEquals("待审总笔数：1 笔", zh.pendingCountLabel(1))
         assertEquals("3 requests pending review", en.pendingCountLabel(3))
         assertEquals("1 request pending review", en.pendingCountLabel(1))
+        assertEquals("完成任务：复习回顾", zh.taskCompleteDescription("复习回顾"))
+        assertEquals("Task completed: Review and recap", en.taskCompleteDescription("Review and recap"))
         assertEquals("待发放总积分：+12 分", zh.pendingPointsLabel(12))
         assertEquals("+12 points to award", en.pendingPointsLabel(12))
         assertEquals("+1 point to award", en.pendingPointsLabel(1))

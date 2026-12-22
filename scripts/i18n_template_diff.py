@@ -1142,6 +1142,9 @@ DISCLOSED_RESIDUALS = [
     {"page": None, "table": "全部通过 (+%s分)" % VALUE, "table_field": "ParentApprovalStrings.approveAllPointsButton",
      "reason": "v3.3 W4 §3.3.3-1 新写文案：看板批量钮（指令词面「全部通过 (+M分)」）。旧 approveAllButton「全部通过」"
                "**保留不删**——它仍与迁移前顶栏原文配对，并继续做对话框标题；埋点 APPROVAL_ACTION 三调用点计数不变"},
+    {"page": None, "table": "完成任务：%s" % VALUE, "table_field": "ParentApprovalStrings.taskCompleteDescription",
+     "reason": "v3.3.6 审批描述本地化：审批卡「完成任务：<标题>」显示模板（DB 存 canonical 中文，渲染时模板 + "
+               "localizedPresetText 标题取词）；两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
     {"page": None, "table": "确认一次通过全部 %s 笔申请，共发放 +%s 分？" % (VALUE, VALUE),
      "table_field": "ParentApprovalStrings.approveAllDialogMessage",
      "reason": "v3.3 W4 §3.3.3-1 新写文案：批量确认对话框正文（两个实参进位，沿 W1 双值登记写法）；"
