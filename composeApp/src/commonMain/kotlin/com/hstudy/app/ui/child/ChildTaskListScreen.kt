@@ -412,7 +412,7 @@ private fun ChildTaskCard(
                         color = onCardText
                     )
                     if (task.description.isNotEmpty()) {
-                        Text(task.description, style = MaterialTheme.typography.bodySmall,
+                        Text(localizedPresetText(task.description, displayLanguage), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     // 难度星级标识（高难度醒目显示）
