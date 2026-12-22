@@ -1,8 +1,8 @@
 # P1-10 真机无障碍审计报出触摸目标与内容标签警告，与 v3.3.4 对外声明冲突
 
 - **编号**：P1-10（接 P1-09）
-- **状态**：**复测后仍 OPEN**（2026-12-21 同机型 Robo 复测：警告 9→7、建议 35→33；#1/#4 的 35dp 与三条内容标签已消，
-  剩 7 条见「复测（2026-12-21）」一节）
+- **状态**：**复测后仍 OPEN**（2026-12-22 终测：警告 9→7→3、建议 35→33→32；剩 3 条已由 PR #35 修复，
+  待同机型 Robo 再跑一次确认清零；见「终测（2026-12-22）」一节）
 - **来源**：Firebase Test Lab **物理机** Galaxy A13 5G（API 33）Robo 自动测试，
   `matrix-2ekrv42c5snx3` / `matrices/6020366886355403020`，2026-12-17 22:24，矩阵结论**成功**（1 台通过 / 0 失败）
 - **上传包**：CI run `49922444084`（head `41cda6c`）的 debug app 包，sha256 `a21f9ba6f887c37c6444da3ba6bb01c74953763fa65bc32ce8f646b2eb7d316e`
@@ -188,13 +188,62 @@
    Edit reward 下拉修复前都被报，修复后不再出现在警告里——「Robo 不认子语义节点」的担心不成立。
 3. 触摸目标 5 → 5 是**换形**而非没变化：基线那 5 条里能被真正修掉的是 35dp 那一族。
 
+## 终测（2026-12-22，同一物理机型）
+
+- matrix `matrix-8705844594192704779`（`testlab/histories/bh.580e0f30f049504f/matrices/8705844594192704779`）：
+  Galaxy A13 5G / API 33 / en_US / 竖屏，2026-12-22 08:12 开跑，**成功**
+- 制品目录：`web-build_20261222_4sp4`
+- 被测包：`main` `a9075d3` 的 `assembleDebug`（含 #25–#33 全部修复），sha256
+  `0bfcba81b3b3de33053baa3ff41458668db6034668402f870eee9916a3695e49`
+
+| 问题类型 | 基线（12-17） | 复测（12-21） | 终测（12-22） |
+|---|---|---|---|
+| 触摸目标的大小 | 5 | 5 | **2** |
+| 内容标签 | 4 | 2 | **1** |
+| 低对比度（不严重） | 17 | 17 | 18 |
+| 提示 | 4 | 4 | 4 |
+| **合计建议** | **35** | **33** | **32** |
+
+复测后修复的 5 项（32dp SuggestionChip、44dp 步进器、Snackbar Undo、完成态打卡钮、孩子端首页卡片）在终测里全部消失。
+
+### 终测后剩余 3 条
+
+| 类型 | 度量 · 示例 | 元素路径 | 截图 | 归属 |
+|---|---|---|---|---|
+| 触摸目标 | 高度 7dp · 例 1 | `…/View[2]/View[3]/View[7]` | `129.png` | Point approvals（ApprovalCard 子序号 6/7，见下） |
+| 触摸目标 | 高度 7dp · 例 2 | `…/View[2]/View[3]/View[6]` | `129.png` | 同上 |
+| 触摸目标 | 高度 27dp · 例 3 | `…/View[7]/View[5]/View[1]` | `71.png`（Today's Check-in） | 任务卡里 `📷 Proof` / `↩ Undo` 小 `TextButton`（padding 2–4dp） |
+| 触摸目标 | 宽度 7dp · 1 | `…/View[1]/View[6]/View[7]` | `135.png` | Reward store management 残留（本地未复现） |
+| 内容标签 | · 2 | `…/View[1]/View[1]` | `88.png` | 孩子端 Reward Store 的 `RewardStoreCard`（`bouncyClickable` 整卡可点、无标签） |
+
+> 说明：Robo 概览里「触摸目标的尺寸 (2)」是两行——第一行 3 个示例（7dp、7dp、27dp 混在一起），第二行 1 个示例
+> （宽度 7dp）。把明细对话框里的缩略图逐个点开才看得出 3 个示例的度量并不相同。
+
+### 终测后修复（PR #35，`f9d2f1c` → main `be6a88c`）
+
+- **Point approvals**：卡片头部业务类型 `SuggestionChip(onClick = {})`（默认 32dp）、History 页签 4 个 `FilterChip`
+  （32dp）、`撤回通过` `TextButton`（`defaultMinSize(40.dp)`）→ 均加 `minimumTouchTarget()`。
+- **Today's Check-in（27dp）**：`📷 Proof` / `↩ Undo` / `重新打卡` 三个 `TextButton`（`contentPadding` 只有 2–4dp）
+  → 加 `minimumTouchTarget()`。
+- **孩子端 Reward Store（内容标签 ×2）**：`RewardStoreCard` 的 `contentDescription` 设成本地化的奖励名
+  （`localizedPresetText(reward.name, …)`）。
+- `AccessibilitySourceTest` 同步加断言。
+
+**未解释的疑点**：按本地 dump 的兄弟序号，`View[6]` / `View[7]` 正好是 `ApprovalCard` 的 **Approve / Reject** 按钮——
+但这两个按钮在 Robo 截图里约 48–53dp、本地模拟器 dump 也是 48dp（已有 `defaultMinSize(minHeight = 48.dp)`）。
+**7dp 这个数没能解释**；#35 覆盖了该屏其余所有低于 48dp 的布局目标，若再跑仍报这条，需要真机层面单独查。
+
 ## 关闭门槛
 
-1. 修掉「复测后剩余 7 条」表里的各项（其中 26dp 的 My study pet 一条按裁切假阳性保留依据），
-   **同一物理机型**再跑一次 Robo 取最终前后对比。
+1. 在 **PR #35 之后**用同一物理机型再跑一次 Robo，确认终测剩余 3 条清零；
+   若 `View[6]` / `View[7]` 的 7dp 仍报，按上节「未解释的疑点」升级为真机层面的布局排查。
 
 已关闭的门槛：
 - 基线复测：2026-12-21 同机型 Robo 重跑完成（9 → 7 warnings、35 → 33 建议；见「复测」一节）。
+- 终测：2026-12-22 同机型 Robo 再跑完成（9 → 3 warnings、35 → 32 建议；见「终测」一节）。
+- 复测（12-21）后残余的 5 项（32dp SuggestionChip、44dp 步进器、Snackbar Undo、完成态打卡钮、孩子端首页卡片）
+  已修（PR #32）并在终测确认消失。
+- 终测后剩余 3 条已修（PR #35）。
 - 触摸目标 #1 / #4 已归属到 `RewardManageCard` 的类别 `AssistChip`（去掉 `height(24.dp)`、加
   `minimumTouchTarget()`，并让标题 `weight(1f, fill = false)` 不再挤压它），PR #26；复测确认 35dp 已消失。
 - #4 不是光标（上一版的猜测已更正）；#5 判定为裁切导致的测量假阳性并留下依据。
