@@ -16,7 +16,7 @@ class AccessibilitySourceTest {
 
     @Test fun compactFilterChipsHaveMinimumTouchTargets() {
         val source = readSource("ui/child/ChildTaskListScreen.kt")
-        assertTrue(source.split("minimumTouchTarget()").size - 1 >= 4)
+        assertTrue(source.split("minimumTouchTarget()").size - 1 >= 8)
         val parentTasks = readSource("ui/parent/ParentTaskManageScreen.kt")
         assertTrue(parentTasks.split("minimumTouchTarget()").size - 1 >= 5)
         val schedule = readSource("ui/schedule/ParentScheduleManageScreen.kt")
@@ -43,6 +43,10 @@ class AccessibilitySourceTest {
         assertTrue(stepper.contains("width(32.dp)"))
         assertTrue(source.contains("localizedPresetText(task.description, displayLanguage)"))
         assertFalse(Regex("""(?m)^\s*Text\(task\.description""").containsMatchIn(source))
+        val approval = readSource("ui/parent/ParentApprovalScreen.kt")
+        assertTrue(approval.split("minimumTouchTarget()").size - 1 >= 6)
+        val rewardStore = readSource("ui/child/ChildRewardStoreScreen.kt")
+        assertTrue(rewardStore.contains("contentDescription = localizedPresetText(reward.name"))
     }
 
     private fun readSource(relative: String): String {

@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -266,7 +268,9 @@ private fun RewardStoreCard(
     val canAfford = currentPoints >= reward.pointsCost
 
     Card(
-        modifier = modifier.bouncyClickable(onClick = { if (canAfford) onExchange() }, pressedScale = 0.96f),
+        modifier = modifier
+            .semantics { contentDescription = localizedPresetText(reward.name, displayLanguage) }
+            .bouncyClickable(onClick = { if (canAfford) onExchange() }, pressedScale = 0.96f),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = if (canAfford) 3.dp else 1.dp)
     ) {
