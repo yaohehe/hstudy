@@ -25,6 +25,7 @@ import com.hstudy.app.platform.AnalyticsEvent
 import com.hstudy.app.platform.AnalyticsReporter
 import com.hstudy.app.ui.common.HStudyTopBar
 import com.hstudy.app.ui.common.ResponsiveContent
+import com.hstudy.app.ui.common.minimumTouchTarget
 import kotlinx.coroutines.launch
 import com.hstudy.app.ui.dt.SimpleDateFormat
 import com.hstudy.app.ui.dt.*
@@ -226,12 +227,16 @@ fun ParentApprovalScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(selected = historyFilter == 0, onClick = { historyFilter = 0 },
+                        modifier = Modifier.minimumTouchTarget(),
                         label = { Text(taskList.filterAll) })
                     FilterChip(selected = historyFilter == 1, onClick = { historyFilter = 1 },
+                        modifier = Modifier.minimumTouchTarget(),
                         label = { Text(strings.statusApproved) })
                     FilterChip(selected = historyFilter == 2, onClick = { historyFilter = 2 },
+                        modifier = Modifier.minimumTouchTarget(),
                         label = { Text(strings.statusRejected) })
                     FilterChip(selected = historyFilter == 3, onClick = { historyFilter = 3 },
+                        modifier = Modifier.minimumTouchTarget(),
                         label = { Text(strings.historyFilterUndone) })
                 }
                 if (filteredHistoryApprovals.isEmpty()) {
@@ -326,7 +331,7 @@ fun ParentApprovalScreen(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         TextButton(
                                             onClick = { revokeTarget = approval },
-                                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                                            modifier = Modifier.minimumTouchTarget()
                                         ) {
                                             Text(strings.revokeApprovalButton,
                                                 style = MaterialTheme.typography.labelMedium)
@@ -449,7 +454,8 @@ private fun ApprovalCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 SuggestionChip(
                     onClick = { },
-                    label = { Text(typeChipLabel(approval.actionType, strings), style = MaterialTheme.typography.labelMedium) }
+                    label = { Text(typeChipLabel(approval.actionType, strings), style = MaterialTheme.typography.labelMedium) },
+                    modifier = Modifier.minimumTouchTarget()
                 )
             }
             // ===== 主体：内容 + 提交时间 + 加粗大号申请分值 =====

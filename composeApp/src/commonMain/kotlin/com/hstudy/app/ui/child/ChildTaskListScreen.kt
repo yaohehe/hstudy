@@ -468,7 +468,8 @@ private fun ChildTaskCard(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         TextButton(
                             onClick = onUploadProof,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.minimumTouchTarget()
                         ) {
                             Text(strings.proofButton, style = MaterialTheme.typography.labelSmall,
                                 color = if (isRejected) MaterialTheme.colorScheme.onErrorContainer
@@ -479,7 +480,8 @@ private fun ChildTaskCard(
                         if (isRejected) {
                             TextButton(
                                 onClick = onComplete,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.minimumTouchTarget()
                             ) {
                                 Text(strings.recheckInButton, style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer)
@@ -500,7 +502,8 @@ private fun ChildTaskCard(
                 ) {
                     TextButton(
                         onClick = { showUndoConfirm = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.minimumTouchTarget()
                     ) {
                         Icon(
                             Icons.Filled.Undo,
