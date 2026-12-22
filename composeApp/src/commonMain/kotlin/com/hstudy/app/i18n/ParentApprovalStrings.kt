@@ -70,6 +70,8 @@ data class ParentApprovalStrings(
     val typeChipFocus: String,
     val typeChipVariation: String,
     val typeChipOther: String,
+    // 审批描述「完成任务：<标题>」的显示模板（DB 存 canonical 中文，渲染时按语言取词）
+    val taskCompleteDescription: (title: String) -> String,
     val approveAllMessage: (points: Int) -> String,
     val pendingTab: (count: Int) -> String,
     val approvedMessage: (points: Int) -> String,
@@ -125,6 +127,7 @@ val ParentApprovalStringsZh = ParentApprovalStrings(
     typeChipFocus = "专注番茄钟",
     typeChipVariation = "一题多解",
     typeChipOther = "学习打卡",
+    taskCompleteDescription = { title -> "完成任务：$title" },
     approveAllMessage = { points -> "✅ 已全部通过，共发放 $points 分" },         // :54
     pendingTab = { count -> "待审核${if (count > 0) " $count" else ""}" },      // :67
     approvedMessage = { points -> "✅ 已通过：+${points}分" },                   // :97
@@ -184,6 +187,7 @@ val ParentApprovalStringsEn = ParentApprovalStrings(
     typeChipFocus = "Focus timer",
     typeChipVariation = "Variation bonus",
     typeChipOther = "Study activity",
+    taskCompleteDescription = { title -> "Task completed: $title" },
     approveAllMessage = { points -> "✅ All approved — $points ${pointsWord(points)} awarded" },
     pendingTab = { count -> if (count > 0) "Pending ($count)" else "Pending" },
     approvedMessage = { points -> "✅ Approved: +$points ${pointsWord(points)}" },
