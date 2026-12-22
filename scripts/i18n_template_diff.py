@@ -1145,6 +1145,25 @@ DISCLOSED_RESIDUALS = [
     {"page": None, "table": "完成任务：%s" % VALUE, "table_field": "ParentApprovalStrings.taskCompleteDescription",
      "reason": "v3.3.6 审批描述本地化：审批卡「完成任务：<标题>」显示模板（DB 存 canonical 中文，渲染时模板 + "
                "localizedPresetText 标题取词）；两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
+    {"page": None, "table": "错题复习：%s" % VALUE, "table_field": "ParentApprovalStrings.mistakeReviewDescription",
+     "reason": "v3.3.6 审批描述前缀本地化：审批卡「错题复习：<note>」显示模板（DB 存 canonical 中文，"
+               "渲染时模板 + localizedPresetText 取词）；两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
+    {"page": None, "table": "举一反三思考: %s" % VALUE, "table_field": "ParentApprovalStrings.variationDescription",
+     "reason": "v3.3.6 审批描述前缀本地化：审批卡「举一反三思考: <标题>」显示模板（同上，DB 原文为半角冒号+空格）；"
+               "两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
+    {"page": None, "table": "完成每日目标：%s" % VALUE, "table_field": "ParentApprovalStrings.dailyTargetDescription",
+     "reason": "v3.3.6 审批描述前缀本地化：审批卡「完成每日目标：<标题>」显示模板；"
+               "两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
+    {"page": None, "table": "每日学习目标全部达成奖励", "table_field": "ParentApprovalStrings.dailyTargetAllDoneDescription",
+     "reason": "v3.3.6 审批描述前缀本地化：审批卡「每日学习目标全部达成奖励」整句模板（无实参位）；"
+               "两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
+    {"page": None, "table": "习惯打卡: %s" % VALUE, "table_field": "ParentApprovalStrings.habitCheckInDescription",
+     "reason": "v3.3.6 审批描述前缀本地化：审批卡「习惯打卡: <标题>」显示模板（DB 原文为半角冒号+空格）；"
+               "两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
+    {"page": None, "table": "完成布置任务: %s" % VALUE, "table_field": "ParentApprovalStrings.assignmentDescription",
+     "reason": "v3.3.6 审批描述前缀本地化：审批卡「完成布置任务: <任务名>」显示模板（DB canon 由 "
+               "CanonicalChildHomeText.assignmentDescription 写入，storage boundary 值不进表）；"
+               "两语由 ParentPointsCopyTest.parentApprovalInterpolatedCopyPinsBothLanguages 钉死"},
     {"page": None, "table": "确认一次通过全部 %s 笔申请，共发放 +%s 分？" % (VALUE, VALUE),
      "table_field": "ParentApprovalStrings.approveAllDialogMessage",
      "reason": "v3.3 W4 §3.3.3-1 新写文案：批量确认对话框正文（两个实参进位，沿 W1 双值登记写法）；"

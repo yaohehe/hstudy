@@ -41,6 +41,11 @@ package com.hstudy.app.i18n
  * [staleConfirmMessage]/[staleCleanedMessage] 是函数型（笔数进实参位；中文量词 笔 只换数字，
  * EN 手写单复数分支，沿 pendingCountLabel 先例）。snackbar 按**实际清理笔数**如实反馈
  * （竞态下二次清理报 0）；「30 天」口径出自 PointRepository.STALE_PENDING_MILLIS，本表只出词面。
+ *
+ * v3.3.6 审批描述本地化：审批记录的 `description` 是写入时冻结的 canonical 中文（存储边界，spec §1），
+ * 渲染时由页面侧 `approvalDescriptionText` 按已知前缀拆出载荷、载荷再走 localizedPresetText，模板取自本表
+ * 8 槽（taskComplete/mistakeReview/variation/dailyTarget/dailyTargetAllDone/habitCheckIn/assignment/focus）。
+ * focus 的分钟数不进预设表，直接进实参位；EN 词面与 PomodoroStrings.focusRecordDescription 同字。
  */
 data class ParentApprovalStrings(
     val title: String,
@@ -72,6 +77,14 @@ data class ParentApprovalStrings(
     val typeChipOther: String,
     // 审批描述「完成任务：<标题>」的显示模板（DB 存 canonical 中文，渲染时按语言取词）
     val taskCompleteDescription: (title: String) -> String,
+    // 其余审批描述前缀的显示模板（同上：DB 存 canonical 中文，渲染时按语言取词）
+    val mistakeReviewDescription: (note: String) -> String,
+    val variationDescription: (title: String) -> String,
+    val dailyTargetDescription: (title: String) -> String,
+    val dailyTargetAllDoneDescription: String,
+    val habitCheckInDescription: (title: String) -> String,
+    val assignmentDescription: (title: String) -> String,
+    val focusDescription: (target: String, minutes: Int) -> String,
     val approveAllMessage: (points: Int) -> String,
     val pendingTab: (count: Int) -> String,
     val approvedMessage: (points: Int) -> String,
@@ -128,6 +141,13 @@ val ParentApprovalStringsZh = ParentApprovalStrings(
     typeChipVariation = "一题多解",
     typeChipOther = "学习打卡",
     taskCompleteDescription = { title -> "完成任务：$title" },
+    mistakeReviewDescription = { note -> "错题复习：$note" },
+    variationDescription = { title -> "举一反三思考: $title" },
+    dailyTargetDescription = { title -> "完成每日目标：$title" },
+    dailyTargetAllDoneDescription = "每日学习目标全部达成奖励",
+    habitCheckInDescription = { title -> "习惯打卡: $title" },
+    assignmentDescription = { title -> "完成布置任务: $title" },
+    focusDescription = { target, minutes -> "专注「$target」${minutes}分钟" },
     approveAllMessage = { points -> "✅ 已全部通过，共发放 $points 分" },         // :54
     pendingTab = { count -> "待审核${if (count > 0) " $count" else ""}" },      // :67
     approvedMessage = { points -> "✅ 已通过：+${points}分" },                   // :97
@@ -188,6 +208,13 @@ val ParentApprovalStringsEn = ParentApprovalStrings(
     typeChipVariation = "Variation bonus",
     typeChipOther = "Study activity",
     taskCompleteDescription = { title -> "Task completed: $title" },
+    mistakeReviewDescription = { note -> "Mistake review: $note" },
+    variationDescription = { title -> "Variation practice: $title" },
+    dailyTargetDescription = { title -> "Daily goal completed: $title" },
+    dailyTargetAllDoneDescription = "All daily goals completed reward",
+    habitCheckInDescription = { title -> "Habit check-in: $title" },
+    assignmentDescription = { title -> "Assignment done: $title" },
+    focusDescription = { target, minutes -> "Focus on $target for $minutes min" },
     approveAllMessage = { points -> "✅ All approved — $points ${pointsWord(points)} awarded" },
     pendingTab = { count -> if (count > 0) "Pending ($count)" else "Pending" },
     approvedMessage = { points -> "✅ Approved: +$points ${pointsWord(points)}" },
