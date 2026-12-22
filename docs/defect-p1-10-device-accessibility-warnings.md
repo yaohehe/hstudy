@@ -1,8 +1,9 @@
 # P1-10 真机无障碍审计报出触摸目标与内容标签警告，与 v3.3.4 对外声明冲突
 
 - **编号**：P1-10（接 P1-09）
-- **状态**：**复测后仍 OPEN**（2026-12-22 终测：警告 9→7→3、建议 35→33→32；剩 3 条已由 PR #35 修复，
-  待同机型 Robo 再跑一次确认清零；见「终测（2026-12-22）」一节）
+- **状态**：**复跑后仍 OPEN**（2026-12-23 复跑：警告 9→7→3→**2**、建议 35→33→32→**27**；内容标签警告清零，
+  终测的 Point approvals / Today's Check-in 示例消失；触摸目标仍 2 条（Reward store management “+” 7dp 宽、
+  Assign today's task 删除按钮 7dp 高），本地模拟器均不可复现；见「复跑（2026-12-23）」一节）
 - **来源**：Firebase Test Lab **物理机** Galaxy A13 5G（API 33）Robo 自动测试，
   `matrix-2ekrv42c5snx3` / `matrices/6020366886355403020`，2026-12-17 22:24，矩阵结论**成功**（1 台通过 / 0 失败）
 - **上传包**：CI run `49922444084`（head `41cda6c`）的 debug app 包，sha256 `a21f9ba6f887c37c6444da3ba6bb01c74953763fa65bc32ce8f646b2eb7d316e`
@@ -233,14 +234,64 @@
 但这两个按钮在 Robo 截图里约 48–53dp、本地模拟器 dump 也是 48dp（已有 `defaultMinSize(minHeight = 48.dp)`）。
 **7dp 这个数没能解释**；#35 覆盖了该屏其余所有低于 48dp 的布局目标，若再跑仍报这条，需要真机层面单独查。
 
+## 复跑（2026-12-23，PR #35 之后，同一物理机型）
+
+- matrix `matrix-1jtpom2mxmu8k`（`testlab/histories/bh.580e0f30f049504f/matrices/5522369651750520946`，
+  execution `bs.59a55b10c8150d5d`）：Galaxy A13 5G / API 33 / en_US / 竖屏，2026-12-23 00:12 开跑，**成功**
+  （45 分 13 秒；845 次操作 / 9 个 Activity / 146 屏）
+- 制品目录：`web-build_20261223_rq86/a13x-33-en_US-portrait/artifacts/`
+- 被测包：`main` `be6a88c` 的 `assembleDebug`（含 #25–#35 全部修复；不含 #37 的审批描述文案改动），sha256
+  `b6e4f4ac13b1e4ec5344bd7273b41798f6b678c4105b01a8c8ddd19aa4b305f1`，32,007,758 字节
+
+| 问题类型 | 基线（12-17） | 复测（12-21） | 终测（12-22） | 复跑（12-23） |
+|---|---|---|---|---|
+| 触摸目标的大小 | 5 | 5 | 2 | **2** |
+| 内容标签 | 4 | 2 | 1 | **0** |
+| 低对比度（不严重） | 17 | 17 | 18 | 16 |
+| 提示 | 4 | 4 | 4 | 4 |
+| **合计建议** | **35** | **33** | **32** | **27** |
+
+概览「发现了 27 个问题」：error 2 / announcement 21 / info 4；分类表：触摸目标 2/0/0、低对比度 0/16/0、
+内容标签 0/5/4、实施 0/0/0。
+
+### 本次变化
+
+- **内容标签警告清零（1 → 0）**：终测剩下的孩子端 Reward Store `RewardStoreCard` 内容标签（PR #35）生效。
+- **终测那 3 条触摸目标示例没有再出现**：Point approvals 的两条 7dp 与 Today's Check-in 的 27dp 均消失
+  （PR #35 给 SuggestionChip / FilterChip / 撤回通过 / Proof / Undo / 重新打卡 加 `minimumTouchTarget()` 生效）。
+- **触摸目标警告仍是 2 条**，示例换成了另外两处（控制台明细对话框逐张点开缩略图读出）：
+
+| 类型 | 度量 · 示例 | 元素路径 | 截图 | 归属 |
+|---|---|---|---|---|
+| 触摸目标 | 宽度 7dp · 1 个示例 | `android:id/content/ComposeView[1]/View[1]/View[1]/View[1]/View[1]/View[6]/View[7]` | `17.png` | Reward store management 屏右下 “+” FAB（与终测第四条同一条残留） |
+| 触摸目标 | 高度 7dp · 3 个示例 | `…/ComposeView[1]/View[1]/View[1]/View[1]/ScrollView[1]/View[3]/View[1]` | `124.png` / `132.png` / `139.png` | Assign today's task 屏；高亮标记在 `Assigned today (1)` 行右侧删除 IconButton 处（截图上被 “Task assigned to your child!” / “Task deleted” snackbar 盖住，只露出顶部一条） |
+
+> 说明：3 个示例的度量均为「高度 7dp」，明细对话框里三个示例显示的元素路径逐字相同；
+> 三张截图是同一屏的三次状态（未填表单 / 聚焦 Task title / 已填并出现 “Task deleted” snackbar）。
+
+### 本地复查（API 35 模拟器 420dpi，装 `be6a88c` debug APK）
+
+- Assign today's task 屏通过 UI 布置一条任务后 dump：该行删除按钮 clickable 节点 48×48dp（图标 24dp，
+  `contentDescription = Delete`）；四个 `OutlinedTextField` 高 64/88/64/64dp，PR #28 加的
+  `contentDescription` 语义节点与输入框同边界；全屏**没有 7dp 高（或宽）的节点**，所有可点节点 ≥ 48dp
+  （< 48dp 的只有不可点的 TextView 文本）。
+- 因此这条 7dp 在本地布局上复现不了。结合截图里高亮恰好是被 snackbar 遮挡后露出的那一条可见区域，
+  **推断** Robo 量到的是遮挡后的可见裁剪高度，而不是真实布局尺寸；Reward store management 的 “+” FAB
+  宽度 7dp 同样本地未复现（FAB 56dp）。以上为推断，未经 Robo 规则层面证实。
+
 ## 关闭门槛
 
-1. 在 **PR #35 之后**用同一物理机型再跑一次 Robo，确认终测剩余 3 条清零；
-   若 `View[6]` / `View[7]` 的 7dp 仍报，按上节「未解释的疑点」升级为真机层面的布局排查。
+1. ~~在 PR #35 之后用同一物理机型再跑一次 Robo，确认终测剩余 3 条清零~~ → 2026-12-23 复跑已完成：
+   内容标签警告清零，终测 3 条示例（Point approvals 7dp ×2、Today's Check-in 27dp）消失；但触摸目标警告
+   仍是 2 条，示例换成 Reward store management “+” FAB（7dp 宽）与 Assign today's task 删除按钮（7dp 高），
+   本地模拟器均复现不了。是否接受为 Robo 测量类残留需要证据（例如对 Robo 可见裁剪规则的确认），
+   在此之前本项保持 OPEN。
 
 已关闭的门槛：
 - 基线复测：2026-12-21 同机型 Robo 重跑完成（9 → 7 warnings、35 → 33 建议；见「复测」一节）。
 - 终测：2026-12-22 同机型 Robo 再跑完成（9 → 3 warnings、35 → 32 建议；见「终测」一节）。
+- 复跑：2026-12-23 同机型 Robo 再跑完成（9 → 2 warnings、35 → 27 建议；内容标签警告清零，终测 3 条示例消失；
+  见「复跑（2026-12-23）」一节）。
 - 复测（12-21）后残余的 5 项（32dp SuggestionChip、44dp 步进器、Snackbar Undo、完成态打卡钮、孩子端首页卡片）
   已修（PR #32）并在终测确认消失。
 - 终测后剩余 3 条已修（PR #35）。
