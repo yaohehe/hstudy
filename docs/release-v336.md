@@ -1,6 +1,6 @@
 # HStudy v3.3.6 发布记录
 
-> 状态：**进行中，未发布**。本文件先记录已落地的变更与本版必须如实披露的证据边界；版本号 3.3.6 / versionCode 30306 已在四处版本位点打好。
+> 状态：**发布准备中，未发布（草稿）**。本文件记录本版已落地的变更与必须如实披露的证据边界；版本号 3.3.6 / versionCode 30306 已在四处版本位点打好；收口基线 main `ed305f9`。发布前仍差文末「发布前待办」中的步骤。
 
 ## 本版已落地的变更
 
@@ -23,6 +23,18 @@
   读作缺省 `false` → **停止上报**（崩溃/性能/使用统计都不再进 Firebase），需要家长主动打开才恢复。
   这条是有意选择（与告知一致），不是回归；GA4 DebugView 的手工核对也应在**缺省态**下先确认「无事件」，
   再打开开关确认「有事件」。
+
+### 后续合并（#23–#38，main `ed305f9`，2026-12-19 至 2026-12-23）
+
+- PR #23（`2cbca2e`）：匿名统计缺省关闭（`9c7ff6d`，见上）与 iOS 棘轮白名单改名（`3306605`：测试方法
+  重命名后同步 `scripts/ios_known_failures.txt`；本地棘轮 `489 executed / 42 failed / 42 allowlisted` 通过）。
+- PR #33（`47948aa`）：今日打卡的任务描述按界面语言本地化。
+- PR #34（`ae56984`）、#37（`da2f498`）：家长审批卡的审批描述按界面语言显示，覆盖全部 8 种写入形态
+  （完成任务： / 错题复习： / 举一反三思考: / 完成每日目标： / 每日学习目标全部达成奖励 / 习惯打卡: /
+  完成布置任务: / 专注「目标」N分钟）；解析提取为纯函数 `approvalDescriptionText` 并由 `ParentPointsCopyTest`
+  钉住两语，新模板登记进 `scripts/i18n_template_diff.py` 的 `DISCLOSED_RESIDUALS`。
+- PR #24、#26–#32、#35、#36、#38：P1-10 无障碍整改、复测与文档归档（逐条归属、修复与复跑数据见
+  [`docs/defect-p1-10-device-accessibility-warnings.md`](defect-p1-10-device-accessibility-warnings.md)）。
 
 ## 披露项：权限矩阵的证据边界（本版新增，务必照实读）
 
@@ -358,7 +370,20 @@ iOS 真机原生运行时、TalkBack/Scanner 实机仍未覆盖；minified 包�
 - **P1-09**：家长授权成功后退回角色选择页、深链路由被丢弃（累计 **3/76 ≈ 4%**，Test Lab 未复现），
   见 [`docs/defect-p1-09-parent-authorization-regression.md`](defect-p1-09-parent-authorization-regression.md)。
   在它关闭之前，本版不应把这条链路描述为"已验证"。
-- **P1-10**：物理机 Galaxy A13 5G 的 Robo 无障碍审计报出 **9 条警告**（触摸目标 5、内容标签 4）
-  与 17 条低对比度不严重问题，与站点 v3.3.4 卡片「48dp 触控」的对外表述冲突，
+- **P1-10**：物理机 Galaxy A13 5G 的 Robo 无障碍审计基线为 **9 条警告**（触摸目标 5、内容标签 4）。
+  经 #24–#35 多轮整改与 12-23 同机型复跑（`matrix-1jtpom2mxmu8k`，被测包 `be6a88c`），现为
+  **2 条警告 / 27 条建议**：内容标签警告清零；剩余 2 条均为触摸目标「7dp」测量
+  （Reward store management “+” FAB 宽度 7dp、Assign today's task 删除按钮高度 7dp），
+  本地 API 35 模拟器布局复现不了（可点节点均 ≥48dp），尚未定性，该项保持 **OPEN**，
   见 [`docs/defect-p1-10-device-accessibility-warnings.md`](defect-p1-10-device-accessibility-warnings.md)。
-  在该项定位并复测之前，「48dp 触控」应视为**未完全成立**。
+  在关闭之前，站点「48dp 触控」的对外表述应视为**未完全成立**（v3.3.6 卡片按此措辞披露）。
+
+## 发布前待办（草稿，2026-12-23）
+
+- [ ] 提交 `docs/release/test-lab-evidence-v336.json` 证据清单（`release.yml` 的 publish job 阻塞闸；
+  需先对 v3.3.6 候选包跑 Test Lab 插桩矩阵取矩阵链接）。
+- [ ] 仓库变量 `TEST_LAB_EVIDENCE_URL` / `TEST_LAB_API34_EVIDENCE_URL` 指向 v3.3.6 矩阵。
+- [ ] 站点 v3.3.6 卡片与 `ins_ver`（草稿已在 `website/index.html`，发布日期待打 tag 后回填）。
+- [ ] 打 annotated tag `v3.3.6` → `release.yml` 构建签名 APK / iOS 模拟器 zip / 证据校验 → 创建 GitHub Release
+  → 部署 gh-pages。
+- [ ] 发布完成后把本文件状态改为「已发布」，补上实际 tag、资产 sha256 与日期。
