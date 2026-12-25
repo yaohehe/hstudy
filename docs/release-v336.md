@@ -1,6 +1,32 @@
 # HStudy v3.3.6 发布记录
 
-> 状态：**发布准备中，未发布（草稿）**。本文件记录本版已落地的变更与必须如实披露的证据边界；版本号 3.3.6 / versionCode 30306 已在四处版本位点打好；收口基线 main `ed305f9`。发布前仍差文末「发布前待办」中的步骤。
+> 状态：**已发布（2026-12-25）**。tag `v3.3.6`（annotated）打在清单合并提交 `ed6012e` 上，GitHub Release 由
+> `release.yml` 创建；版本号 3.3.6 / versionCode 30306 在四处版本位点一致。发布细节与独立复核见下一节。
+
+## 发布信息（2026-12-25）
+
+- **tag / commit**：候选代码 C = `57b84ea`（main 头，含 #16–#39）；清单 commit `bbd72ef` 经 PR #40 合并为
+  D = `ed6012e`（C..D 仅 `docs/release/test-lab-evidence-v336.json`，满足祖先 docs-only 规则）；annotated tag
+  `v3.3.6` 打在 D 上。
+- **流水线**：run `51802387867`。attempt 1 中 verify ✓、android-release ✓、**ios-release 因 macOS 容量被
+  `cancelled`**（`runner_name` 为空、`steps=[]`，未上机，非代码失败）、publish skipped；owner 重跑失败作业后
+  attempt 2 **四个 job 全绿**，publish 于 2026-12-25T15:37:04Z 创建 Release。
+- **Test Lab 证据**（清单 `docs/release/test-lab-evidence-v336.json`）：单条矩阵
+  `matrices/8068375892536350176` 覆盖两腿——Pixel 5/API 30（`bs.f7b9fc38860e8ef1`，234 通过 / 0 失败 / 3 跳过）
+  与 Pixel 8/API 34（`bs.a1fef2846a844000`，235 通过 / 0 失败 / 2 跳过），均 en_US / 竖屏，执行页确认
+  「使用 Orchestrator 运行」。跳过项全部按设计：R8 冒烟（debug 包）、两条宿主驱动权限腿（Test Lab 无 adb 前置）、
+  一条 benchmark。清单里的 `apkSha256` 是本地未签名参考包（worktree 里 AGP 读不到 git，VCI 为
+  `NO_VALID_GIT_FOUND`）；CI 构建非逐字节复现，哈希差异按设计只出 NOTE，出处由签名块内 VCI revision 自证。
+- **Release 资产**（发布时 `gh release view` 读回）：
+  - `HStudy-v3.3.6-signed.apk` 11,699,515 B，sha256 `a2ab52a570755288306265c85c2c25e3f3872ead612e1130964c5b4cbaeffd00`
+  - `mapping.txt` 69,280,123 B，sha256 `49d3c686f9aac25989757e61c48848a7290b95fe8a3942e192dc68bcf4ca1a50`（非空）
+  - `mapping.sha256` 78 B，sha256 `39ad23bb62dd44fdb8b9998923fb8c98bf890d3a5724ba3c2dd511374296a432`
+  - `HStudy-v3.3.6-ios-simulator-unsigned.zip` 53,218,015 B，sha256 `578c75cba5e7b59aeda268ab47a88f31ada3a633f8067db60aef3988bc275e24`
+- **下载后独立复核**：signed APK 字节 sha256 与 Release 登记一致；`META-INF/version-control-info.textproto`
+  的 revision = `ed6012ed0d3027874465b381b5a94ab704f6dde7`（= tag commit）；apksigner（min 28+）显示证书
+  `703e29910fd1f41769f1bc349344e5d98da1c41e693b4c4a54a58c0ca5fe2f00`，与 v3.3.5 同一发布密钥 lineage。
+- **未随本版关闭**：P1-09、P1-10 仍 OPEN（见文末）；iOS 真机运行时、GA4 控制台 DebugView 目视、
+  TalkBack/Scanner 实机等沿用未覆盖项不变。
 
 ## 本版已落地的变更
 
@@ -378,12 +404,11 @@ iOS 真机原生运行时、TalkBack/Scanner 实机仍未覆盖；minified 包�
   见 [`docs/defect-p1-10-device-accessibility-warnings.md`](defect-p1-10-device-accessibility-warnings.md)。
   在关闭之前，站点「48dp 触控」的对外表述应视为**未完全成立**（v3.3.6 卡片按此措辞披露）。
 
-## 发布前待办（草稿，2026-12-23）
+## 发布前待办（已全部完成，2026-12-25）
 
-- [ ] 提交 `docs/release/test-lab-evidence-v336.json` 证据清单（`release.yml` 的 publish job 阻塞闸；
-  需先对 v3.3.6 候选包跑 Test Lab 插桩矩阵取矩阵链接）。
-- [ ] 仓库变量 `TEST_LAB_EVIDENCE_URL` / `TEST_LAB_API34_EVIDENCE_URL` 指向 v3.3.6 矩阵。
-- [ ] 站点 v3.3.6 卡片与 `ins_ver`（草稿已在 `website/index.html`，发布日期待打 tag 后回填）。
-- [ ] 打 annotated tag `v3.3.6` → `release.yml` 构建签名 APK / iOS 模拟器 zip / 证据校验 → 创建 GitHub Release
-  → 部署 gh-pages。
-- [ ] 发布完成后把本文件状态改为「已发布」，补上实际 tag、资产 sha256 与日期。
+- [x] 提交 `docs/release/test-lab-evidence-v336.json` 证据清单（PR #40，清单 commit = `57b84ea`）。
+- [x] 仓库变量 `TEST_LAB_EVIDENCE_URL` / `TEST_LAB_API34_EVIDENCE_URL` 指向本次矩阵（publish 实跑通过即为证）。
+- [x] 站点 v3.3.6 卡片与 `ins_ver`（PR #39 草稿 + 发布后日期回填 `2026-12-25`）。
+- [x] 打 annotated tag `v3.3.6` → `release.yml` verify / android-release / ios-release / publish 全绿，
+  GitHub Release 已创建。
+- [x] 本文件状态改为「已发布」，实际 tag、资产 sha256 与日期已写入「发布信息」一节。
